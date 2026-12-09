@@ -7,8 +7,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const destination = '/Applications/Barecode.app';
 const executable = (app, name = 'Barecode') => path.join(app, 'Contents', 'MacOS', name);
 const plist = (app, key) => execFileSync('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', path.join(app, 'Contents', 'Info.plist')], { encoding: 'utf8' }).trim();
-const installedRunning = () => execFileSync('/bin/ps', ['-axo', 'comm='], { encoding: 'utf8' }).split('\n')
-  .some(line => [executable(destination), executable(destination, 'barecode-engine')].includes(line.trim()));
+const processIds = name => execFileSync('/bin/ps', ['-axo', 'pid=,comm='], { encoding: 'utf8' }).split('\n')
+  .map(line => line.trim().match(/^(\d+)\s+(.+)$/)).filter(row => row?.[2] === executable(destination, name)).map(row => Number(row[1]));
+const installedRunning = () => processIds('Barecode').length || processIds('barecode-engine').length;
+const supportsNativeQuit = version => {
+  const [major, minor, patch] = version.split('.').map(Number);
+  return major > 0 || minor > 6 || (minor === 6 && patch >= 4);
+};
 const stockEnv = () => ({ HOME: os.homedir(), PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR: os.tmpdir(), LANG: 'en_US.UTF-8' });
 
 async function replaceAndBoot({ backup, install, boot, stop, restore, reopen }) {
@@ -51,7 +56,31 @@ async function upgrade(stage, version, nonce) {
   fs.mkdirSync(lock, { mode: 0o700 });
   try {
     verify();
-    console.log('Waiting for the installed Barecode to quit (⌘Q).');
+    const installed = plist(destination, 'CFBundleShortVersionString');
+    const appIds = processIds('Barecode');
+    if (appIds.length === 1 && supportsNativeQuit(installed)) {
+      process.kill(appIds[0], 'SIGUSR2');
+      console.log('Requested native restart after the current task is saved.');
+    } else if (appIds.length === 1 && installed === '0.6.3') {
+      // One-time bridge: v0.6.3 cannot receive a native idle-quit request.
+      console.log('Waiting for v0.6.3 to finish its current task before requesting a normal quit.');
+      const idleDeadline = Date.now() + 180_000;
+      let idleSince = null;
+      while (processIds('Barecode').includes(appIds[0]) && Date.now() < idleDeadline) {
+        if (processIds('barecode-engine').length) idleSince = null;
+        else idleSince ??= Date.now();
+        if (idleSince !== null && Date.now() - idleSince >= 20_000) {
+          try {
+            execFileSync('/usr/bin/osascript', ['-e', 'tell application "/Applications/Barecode.app" to quit'],
+              { timeout: 15_000, env: stockEnv() });
+            console.log('Requested normal quit of v0.6.3.');
+          } catch { console.log('macOS refused the normal quit request; leaving v0.6.3 running.'); }
+          break;
+        }
+        await sleep(400);
+      }
+    }
+    console.log('Waiting for the installed Barecode to exit.');
     const waitUntil = Date.now() + 30 * 60_000;
     while (installedRunning()) {
       if (Date.now() >= waitUntil) throw new Error('Timed out waiting for Barecode to quit. Installation not changed.');

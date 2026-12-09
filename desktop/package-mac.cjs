@@ -39,7 +39,7 @@ function prepare(app) {
   const engine = path.join(contents, 'MacOS', 'barecode-engine');
   fs.copyFileSync(path.join(__dirname, '..', 'target', 'release', 'barecode'), engine);
   fs.chmodSync(engine, 0o755);
-  for (const file of ['index.html', 'style.css', 'renderer.js', 'main.cjs', 'preload.cjs', 'chatgpt-auth.cjs', 'workbench-store.cjs', 'model-catalog.cjs', 'run-review.cjs', 'handoff.cjs', 'connections.cjs', 'markdown.js']) {
+  for (const file of ['index.html', 'style.css', 'renderer.js', 'main.cjs', 'preload.cjs', 'chatgpt-auth.cjs', 'workbench-store.cjs', 'model-catalog.cjs', 'run-review.cjs', 'handoff.cjs', 'connections.cjs', 'workspace-permissions.cjs', 'markdown.js']) {
     fs.copyFileSync(path.join(__dirname, file), path.join(ui, file));
   }
   const from = path.join(contents, 'MacOS', path.basename(electron));
@@ -83,7 +83,7 @@ try {
       worker.once('error', error => { console.error(error.message); process.exitCode = 1; });
       worker.unref();
       preserveBackup = true;
-      console.log(`Staged Barecode v${pkg.version}. Quit Barecode (⌘Q) to install and reopen. Log: ${logPath}`);
+      console.log(`Staged Barecode v${pkg.version}. The helper will install and reopen when Barecode exits. Log: ${logPath}`);
     } finally { fs.closeSync(fd); }
     return;
   }

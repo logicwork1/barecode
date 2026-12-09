@@ -10,13 +10,18 @@ const { ChatGPTAuth, vault } = require('./chatgpt-auth.cjs');
 const { WorkbenchStore, writePrivate } = require('./workbench-store.cjs');
 const { listModels } = require('./model-catalog.cjs');
 const runReview = require('./run-review.cjs');
+const { permissionStore } = require('./workspace-permissions.cjs');
 const { readHandoff } = require('./handoff.cjs');
 const { connectionStore, publicPreferences } = require('./connections.cjs');
 const runFile = promisify(execFile);
 const page = path.join(__dirname, 'index.html');
-let win, folder, active, auth, disconnecting, archive, grantFolder, permissionPrompt;
+let win, folder, active, auth, disconnecting, archive, workspacePermissions, permissionPrompt;
 let startupHandoffId, startupHandoffError;
-const permissionMode = () => folder && folder === grantFolder ? 'full' : 'ask';
+const permissionMode = () => workspacePermissions?.mode(folder) || 'ask';
+let upgradeQuitRequested = false;
+function quitForUpgradeWhenIdle() {
+  if (upgradeQuitRequested && !active && !permissionPrompt && !disconnecting && !auth?.status().pending) app.quit();
+}
 
 async function snapshot(cwd = folder) {
   if (!cwd) return null;
@@ -153,7 +158,6 @@ function installChannels() {
       p = fs.realpathSync(p);
       if (!fs.statSync(p).isDirectory()) return { error: 'This workspace is not a folder.' };
     } catch { return { error: 'This folder is no longer available.' }; }
-    if (folder !== p) grantFolder = null;
     folder = p;
     if (!archive.open(p)) notify(win, 'archive-error', 'Could not save the workspace list to disk.');
     return { workspace: await snapshot(p), folders: folders(), permissions: permissionMode() };
@@ -173,7 +177,10 @@ function installChannels() {
   register('snapshot', () => snapshot());
   register('permissions', async (mode) => {
     if (!folder || active || permissionPrompt) return { mode: permissionMode() };
-    if (mode === 'ask') { grantFolder = null; return { mode: 'ask' }; }
+    if (mode === 'ask') {
+      if (!workspacePermissions.set(folder, 'ask')) notify(win, 'archive-error', 'Could not revoke saved workspace permissions.');
+      return { mode: permissionMode() };
+    }
     if (mode !== 'full' || permissionMode() === 'full') return { mode: permissionMode() };
     const selected = folder;
     const window = win;
@@ -181,11 +188,12 @@ function installChannels() {
     try {
       const { response } = await dialog.showMessageBox(window, {
         type: 'warning', title: 'Barecode permissions', message: 'Enable full access for this workspace?',
-        detail: `Commands will run without asking. They use your macOS account and may access or modify files outside ${selected} or use the network. This is not a sandbox. The setting resets when you switch workspaces or close the window.`,
+        detail: `Commands will run without asking. They use your macOS account and may access or modify files outside ${selected} or use the network. This is not a sandbox. This authorization stays with this workspace on this Mac across restarts and upgrades until you select Ask every time.`,
         buttons: ['Keep asking', 'Enable full access'], defaultId: 0, cancelId: 0, noLink: true,
       });
-      if (response === 1 && !active && folder === selected && win === window && !window.isDestroyed()) grantFolder = selected;
-    } finally { permissionPrompt = false; }
+      if (response === 1 && !active && folder === selected && win === window && !window.isDestroyed() &&
+          !workspacePermissions.set(selected, 'full')) notify(win, 'archive-error', 'Could not save workspace permissions.');
+    } finally { permissionPrompt = false; setImmediate(quitForUpgradeWhenIdle); }
     return { mode: permissionMode() };
   });
   register('run-review', (id) => {
@@ -247,7 +255,6 @@ function installChannels() {
       if (!writePrivate(path.join(target, 'context.json'), context) || !archive.insert(record)) {
         throw new Error('Could not save the fork.');
       }
-      grantFolder = null;
       return { record, permissions: permissionMode() };
     } catch {
       try { fs.rmSync(target, { recursive: true, force: true }); } catch { /* An unlisted private copy may remain. */ }
@@ -321,7 +328,7 @@ function installChannels() {
     if (active || disconnecting) return { error: 'Finish the current work before connecting an account.' };
     try { return await auth.connect(); }
     catch (error) { return { ...auth.status(), error: errorText(error) }; }
-    finally { publishAccount(); }
+    finally { publishAccount(); setImmediate(quitForUpgradeWhenIdle); }
   });
   register('login-cancel', () => auth.cancel());
   register('logout', async () => {
@@ -329,9 +336,10 @@ function installChannels() {
     disconnecting = true;
     try { return await auth.disconnect(); }
     catch { return { ...auth.status(), error: 'Could not finish signing out.' }; }
-    finally { disconnecting = false; publishAccount(); }
+    finally { disconnecting = false; publishAccount(); setImmediate(quitForUpgradeWhenIdle); }
   });
   register('run', (opts) => {
+    if (upgradeQuitRequested) return { error: 'Barecode is preparing to restart for an upgrade.' };
     if (!folder) return { error: 'Open a workspace before starting a task.' };
     if (active) return { error: 'A task is already running.' };
     const limits = { task: 32000, apiBase: 2048, model: 160, key: 4096, provider: 24 };
@@ -455,6 +463,7 @@ function installChannels() {
       } finally {
         if (active === current) active = null;
         notify(here, 'closed', null);
+        if (upgradeQuitRequested) setImmediate(quitForUpgradeWhenIdle);
       }
       const fresh = await snapshot(cwd);
       if (folder === cwd && !active) notify(here, 'workspace', fresh);
@@ -486,7 +495,7 @@ function createWindow() {
   window.webContents.on('will-navigate', (e) => e.preventDefault());
   window.webContents.session.setPermissionRequestHandler((_web, _permission, callback) => callback(false));
   window.once('ready-to-show', () => window.show());
-  window.on('close', () => { grantFolder = null; stopActive(); auth.cancel(); });
+  window.on('close', () => { stopActive(); auth.cancel(); });
   window.loadFile(page);
   return window;
 }
@@ -505,6 +514,11 @@ if (!primary) {
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
 app.whenReady().then(() => {
   if (!primary) return;
+  process.on('SIGUSR2', () => {
+    upgradeQuitRequested = true;
+    quitForUpgradeWhenIdle();
+  });
+  workspacePermissions = permissionStore(app.getPath('userData'));
   app.setAboutPanelOptions({ applicationName: 'Barecode', applicationVersion: app.getVersion() });
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([
     { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' },

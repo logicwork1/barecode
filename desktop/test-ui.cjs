@@ -255,7 +255,7 @@ module.exports = async (win) => {
     assert.equal(await mode(), 'ask');
     await js(`Array.from(document.querySelectorAll('.workspace-link')).find(e => e.textContent !== 'second-workspace').click()`);
     await expect(`document.querySelectorAll('.run-link').length === 3`, 'Could not return to first workspace');
-    assert.equal(await mode(), 'ask');
+    assert.equal(await mode(), 'full');
     const historyFile = path.join(app.getPath('userData'), 'workbench.json');
     const history = JSON.parse(fs.readFileSync(historyFile, 'utf8'));
     assert.equal(history.selected, fs.realpathSync(dir));
@@ -267,7 +267,9 @@ module.exports = async (win) => {
     assert.equal(fs.statSync(historyFile).mode & 0o777, 0o600);
     await win.webContents.reload();
     await expect(`document.querySelectorAll('.run-link').length === 3 && document.querySelectorAll('.workspace-link.active').length === 1`, 'Workspace or task history not restored');
-    assert.equal(await mode(), 'ask');
+    assert.equal(await mode(), 'full');
+    await changeMode('ask');
+    await expect(`document.getElementById('permission-mode').value === 'ask' && !document.getElementById('permission-mode').disabled`, 'Revocation failed');
     await js(`Array.from(document.querySelectorAll('.run-link')).find(e => e.textContent.includes('Update hello.txt')).click()`);
     await expect(`document.getElementById('feed').textContent.includes('Updated hello.txt.') && document.getElementById('feed').textContent.includes('The file now contains updated.')`, 'Whole conversation not restored');
     const action = name => js(`{
