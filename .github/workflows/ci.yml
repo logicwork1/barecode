@@ -15,3 +15,18 @@ jobs:
           components: rustfmt
       - run: cargo fmt --all -- --check
       - run: cargo test --workspace --locked
+      - uses: actions/setup-node@v4
+        if: runner.os == 'Linux'
+        with:
+          node-version: '22'
+      - name: Check desktop, engine and release tag versions
+        if: runner.os == 'Linux'
+        run: |
+          npm --prefix desktop run build:engine
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=$(node -p "require('./desktop/package.json').version")
+            if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+              echo "Tag $GITHUB_REF_NAME does not match v$version" >&2
+              exit 1
+            fi
+          fi

@@ -685,6 +685,7 @@ function fromRecord(record) {
 async function loadWorkbench() {
   try {
     const current = await window.barecode.state();
+    $('app-version').textContent = `Barecode v${current.appVersion}`;
     state.workspace = current.workspace || noWorkspace; state.folders = current.folders;
     state.permissions = current.permissions === 'full' ? 'full' : 'ask';
     state.runs = current.runs.map(fromRecord); state.current = state.active = state.runs.find(r => r.id === current.activeId) || null;

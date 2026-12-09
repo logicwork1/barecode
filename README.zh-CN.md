@@ -6,6 +6,14 @@
 
 Barecode 探索一种编码 harness 的最终形态：**把任务策略和上下文管理的自主权都交给模型。** 用户决定授权边界；harness 负责维持循环、按授权执行命令、如实回报结果。CLI 和 Electron 桌面端共用同一个 Rust 内核。
 
+## 自进化：递归自我改进（RSI）
+
+Barecode 正在用 Barecode 开发自身。运行中的版本打开自己的源码仓库，检查 harness、提出或实现改动，并跑测试；维护者审阅后决定是否发布。验证过的下一版再接手同一个仓库的下一轮改进，才完成递归闭环。这里迭代的是 **harness 代码，不是模型权重**；客户端不会自行替换运行中的版本，也不会自动发布。
+
+我们用 v0.6.0 检查了自身，并用它准备了 v0.6.1，让客户端版本和发布流程可追踪。等 v0.6.1 接手这个仓库，才进入下一轮。
+
+**查看版本：** 桌面端设置左下角，或 macOS 菜单「Barecode → About Barecode」；命令行用 `barecode --version`。桌面端和内核共用同一个发布版本号，对应 [GitHub 上的 `vX.Y.Z` 标签](https://github.com/logicwork1/barecode/tags)。
+
 ## Harness 的最终形态
 
 这一架构参考了 [FreeHand 论文](https://arxiv.org/abs/2612.02442)：给模型一个 Shell、上下文管理权和用量反馈，不替模型规定工作流。

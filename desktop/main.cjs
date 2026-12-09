@@ -174,7 +174,7 @@ function installChannels() {
   }
   register('state', async () => {
     const workspace = await snapshot();
-    return { workspace, folders: folders(), permissions: permissionMode(), runs: archive.data.runs, activeId: active?.record.id || null,
+    return { appVersion: app.getVersion(), workspace, folders: folders(), permissions: permissionMode(), runs: archive.data.runs, activeId: active?.record.id || null,
       approval: active?.approval || null, phase: active?.phase || null, partial: active?.partial || '', error: archive.unreadable ? 'Local task history could not be read. Its file was not overwritten.' : '' };
   });
   register('choose', async () => {
@@ -511,6 +511,7 @@ if (!primary) app.quit();
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
 app.whenReady().then(() => {
   if (!primary) return;
+  app.setAboutPanelOptions({ applicationName: 'Barecode', applicationVersion: app.getVersion() });
   Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([
     { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' },
   ]) : null);

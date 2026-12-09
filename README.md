@@ -6,6 +6,14 @@ English · [简体中文](README.zh-CN.md)
 
 Barecode explores the end state of a coding harness: **the model owns the decisions about the task and its memory**. The operator sets the permissions. The harness keeps the loop running, executes authorized commands, and reports what happened. The Rust engine is shared by the CLI and Electron desktop.
 
+## Self-evolution: recursive self-improvement (RSI)
+
+Barecode is being developed with Barecode. A running version works on its own repository: it inspects the harness, proposes or implements changes, and runs the tests. Maintainers review the changes and decide what to release. The loop closes when the verified successor is used for the next round on the same repository. This improves the **harness code**, not model weights, and does not automatically replace the running app or publish a release.
+
+The v0.6.0 harness was used to review itself and prepare v0.6.1, which makes client versions and the release process explicit. The next round starts when v0.6.1 is used on this repository.
+
+**Find your version:** Desktop → Settings (sidebar footer) or macOS → Barecode → About Barecode; CLI → `barecode --version`. Desktop and engine share one release number, tracked by [GitHub `vX.Y.Z` tags](https://github.com/logicwork1/barecode/tags).
+
 ## Architecture vision
 
 Barecode’s architecture draws on the [FreeHand paper](https://arxiv.org/abs/2612.02442): give the model one shell, control over its own context, and a meter, rather than prescribe a workflow.

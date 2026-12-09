@@ -24,6 +24,8 @@ module.exports = async (win) => {
     assert.equal(await js(`document.querySelectorAll('.run-link').length`), 0);
     assert.equal(await js(`document.getElementById('composer-area').hidden`), true);
     assert.equal(await js('typeof require'), 'undefined');
+    const version = require('./package.json').version;
+    assert.equal(await js(`document.getElementById('app-version').textContent`), `Barecode v${version}`);
     await js(`document.getElementById('settings').click()`);
     await expect(`document.getElementById('settings-title').textContent === 'Providers & models' && document.querySelectorAll('.provider-option').length === 3`, 'Provider settings not shown');
     if (process.env.BARECODE_SETTINGS_PREVIEW) {

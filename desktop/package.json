@@ -1,7 +1,7 @@
 {
   "name": "barecode-desktop",
   "productName": "Barecode",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "private": true,
   "description": "A one-tool coding workbench",
   "main": "main.cjs",
