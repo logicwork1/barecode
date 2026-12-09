@@ -11,7 +11,7 @@ use std::{
     time::Duration,
 };
 
-use crate::{Channel, Settings, trace::Attempt};
+use crate::{Channel, Settings, stream, trace::Attempt};
 use std::path::Path;
 
 const RESPONSE_LIMIT: u64 = 4 * 1024 * 1024;
@@ -133,7 +133,7 @@ impl Provider {
             let messages = std::iter::once(json!({"role":"system","content":system}))
                 .chain(history.iter().cloned())
                 .collect::<Vec<_>>();
-            json!({"model":self.model,"messages":messages,"tools":[tool(false)],"tool_choice":"auto"})
+            json!({"model":self.model,"messages":messages,"tools":[tool(false)],"tool_choice":"auto","stream":true})
         };
         for attempt in 0..if plan { 2 } else { 1 } {
             let key = if plan {
@@ -203,11 +203,20 @@ impl Provider {
             }
             let mut events = Vec::new();
             let capture_events = trace.is_some();
-            let decoded = if native {
-                completed_response(response, capture_events, &mut events)
-            } else {
-                json_response(response)
-            };
+            let decoded = streamed_response(response, native, &mut |event, delta| {
+                if let Some(text) = delta.filter(|text| !text.is_empty()) {
+                    channel.emit("delta", json!({"turn":turn,"text":text}));
+                }
+                if capture_events {
+                    if !event["error"].is_null()
+                        || matches!(event["type"].as_str(), Some("response.failed" | "error"))
+                    {
+                        events.push(json!({"type":event["type"].as_str().unwrap_or("error")}));
+                    } else {
+                        events.push(event.clone());
+                    }
+                }
+            });
             if let Some(trace) = trace {
                 trace.finish(
                     Some(status.as_u16()),
@@ -348,8 +357,11 @@ fn json_response(response: Response) -> Result<Value> {
     serde_json::from_slice(&data).context("invalid JSON response from provider")
 }
 
-fn completed_response(response: Response, capture: bool, events: &mut Vec<Value>) -> Result<Value> {
-    // Responses sign-in streams even when there are no tool calls. Do not execute partial items.
+fn streamed_response(
+    response: Response,
+    native: bool,
+    visit: &mut impl FnMut(&Value, Option<&str>),
+) -> Result<Value> {
     if response
         .headers()
         .get("content-type")
@@ -359,52 +371,19 @@ fn completed_response(response: Response, capture: bool, events: &mut Vec<Value>
         return json_response(response);
     }
     let mut input = BufReader::new(response.take(RESPONSE_LIMIT + 1));
-    let mut total = 0;
-    let mut event = String::new();
-    loop {
-        let mut line = String::new();
-        let n = input.read_line(&mut line)?;
-        total += n as u64;
+    if input.fill_buf()?.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') {
+        let mut body = Vec::new();
+        input.read_to_end(&mut body)?;
         ensure!(
-            total <= RESPONSE_LIMIT,
-            "model response stream exceeded limit"
+            body.len() as u64 <= RESPONSE_LIMIT,
+            "model response exceeded limit"
         );
-        if line.trim_start().starts_with('{') && total == n as u64 {
-            input.read_to_string(&mut line)?;
-            ensure!(
-                line.len() as u64 <= RESPONSE_LIMIT,
-                "model response exceeded limit"
-            );
-            return Ok(serde_json::from_str(&line)?);
-        }
-        if let Some(data) = line.strip_prefix("data:") {
-            if !event.is_empty() {
-                event.push('\n');
-            }
-            event.push_str(data.trim());
-        } else if line.trim().is_empty() && !event.is_empty() {
-            if event != "[DONE]" {
-                let v: Value = serde_json::from_str(&event).context("invalid OpenAI stream")?;
-                if capture {
-                    if matches!(v["type"].as_str(), Some("response.failed" | "error")) {
-                        events.push(json!({"type": v["type"]}));
-                    } else {
-                        events.push(v.clone());
-                    }
-                }
-                match v["type"].as_str() {
-                    Some("response.completed") => return Ok(v["response"].clone()),
-                    Some("response.incomplete" | "response.failed" | "error") => {
-                        bail!("OpenAI did not complete the response")
-                    }
-                    _ => {}
-                }
-            }
-            event.clear();
-        }
-        if n == 0 {
-            bail!("OpenAI stream ended before completion");
-        }
+        return serde_json::from_slice(&body).context("invalid JSON response from provider");
+    }
+    if native {
+        stream::responses(input, visit)
+    } else {
+        stream::chat(input, visit)
     }
 }
 

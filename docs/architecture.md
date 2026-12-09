@@ -31,6 +31,12 @@ A session is a stable ID with one workspace and context. Desktop chat history an
 
 Desktop model traffic is recorded under the conversation's `trace/` subdirectory, grouped by submitted user message then turn and attempt. The inspector shows the payload as sent (including messages/input, tools, instructions, and request parameters), status and timing, the decoded successful response and its usage, and recorded SSE events. Requests made before this feature cannot be reconstructed. Authorization headers and raw HTTP error bodies are not stored, but prompts and outputs can still contain sensitive project data. CLI does not record these desktop traces.
 
+## Live execution and run review
+
+The model adapter emits visible text deltas as soon as it parses them, and only publishes a tool round after receiving a complete validated response. Text deltas are not independent history messages. The desktop batches rendering, shows the run phase, and replaces the live text with the canonical final content. Gateway JSON replies still work without incremental output.
+
+For **This run**, the desktop reads a bounded Git-eligible snapshot before authorizing the first command, then compares it with a second snapshot after the worker exits. It uses temporary files only for text diff calculation, not the workspace index or Git object database. The result measures changes during the run, including any concurrent edits; it does not infer authorship or undo changes. Large files, unsupported types, and bounded previews can result in incomplete coverage. Per-run review patches are local under the conversation directory, separate from model context.
+
 ## Context edit protocol
 
 A task starts with `{"messages":[{"role":"user","content":"…"}]}`. The system prompt, sent separately, names the per-task file. It is private (`0600`) and initially contains only user input. A model can open it using Bash, remove completed rounds, rewrite prior messages, or keep only relevant notes. When a Bash round finishes, the engine reads the file, validates supported roles and tool-call/result pairing, then appends the **new round** and atomically publishes the result. Invalid edits are reported; the last valid working transcript is retained. There is no auto-compaction. Context files are bounded to 4 MiB and 1,800 messages.

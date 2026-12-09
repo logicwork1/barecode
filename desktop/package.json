@@ -1,13 +1,13 @@
 {
   "name": "barecode-desktop",
   "productName": "Barecode",
-  "version": "0.5.3",
+  "version": "0.6.0",
   "private": true,
   "description": "A one-tool coding workbench",
   "main": "main.cjs",
   "scripts": {
     "start": "npm run build:engine && electron .",
-    "test": "npm run build:engine && node --test test-chatgpt-auth.cjs test-model-catalog.cjs test-desktop.cjs",
+    "test": "npm run build:engine && node --test test-chatgpt-auth.cjs test-model-catalog.cjs test-run-review.cjs test-desktop.cjs",
     "build:engine": "node build-engine.cjs",
     "package:mac": "npm run build:engine -- --release && node package-mac.cjs"
   },

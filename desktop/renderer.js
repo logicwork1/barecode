@@ -25,9 +25,11 @@ const statuses = {
   draft: ['NEW', ''], idle: ['READY', ''], active: ['RUNNING', 'busy'], approval: ['AWAITING APPROVAL', 'warn'],
   done: ['COMPLETED', 'done'], failed: ['FAILED', 'warn'], stopped: ['STOPPED', 'warn'],
 };
+const phases = { requesting: 'Requesting model', responding: 'Writing reply', approval: 'Waiting for approval',
+  command: 'Running command', reviewing: 'Preparing review', stopping: 'Stopping' };
 const state = { workspace: noWorkspace, folders: [], runs: [], current: null, active: null, pending: null, review: false, loaded: false,
   selectedFile: '', tab: 'changes', config: { provider: 'chatgpt', apiBase: '', model: '', key: '' },
-  account: { connected: false, pending: false, persisted: false }, accountBusy: false, catalog: null, connectionsLoaded: false, permissions: 'ask', permissionBusy: false, manageBusy: false, renameTarget: null, trace: { session: null, rows: [], selected: null, content: null, pane: 'request', loading: false } };
+  account: { connected: false, pending: false, persisted: false }, accountBusy: false, catalog: null, connectionsLoaded: false, permissions: 'ask', permissionBusy: false, manageBusy: false, renameTarget: null, reviewScope: 'run', runReview: null, trace: { session: null, rows: [], selected: null, content: null, pane: 'request', loading: false } };
 let runSeq = 0;
 if (navigator.userAgent.includes('Macintosh')) document.body.classList.add('mac');
 
@@ -178,7 +180,9 @@ function entryView(entry, open, key) {
   if (commands) label.append(node('small', '', entry.automatic ? 'FULL ACCESS' : entry.result ? 'CALL ' + String(entry.id).padStart(2, '0') : 'WAITING / RUNNING'));
   if (entry.kind === 'task' && entry.full) label.append(node('small', '', 'FULL ACCESS'));
   if (entry.kind === 'final') label.append(node('small', '', 'FINAL'));
-  body.append(label, commands ? commandCard(entry, open, key) : node('p', 'entry-text', entry.text));
+  if (entry.streaming) label.append(node('small', 'reply-live', 'LIVE'));
+  body.append(label, commands ? commandCard(entry, open, key) : entry.kind === 'message' || entry.kind === 'final' ?
+    renderReply(entry.text) : node('p', 'entry-text', entry.text));
   row.append(badge, body);
   return row;
 }
@@ -191,14 +195,37 @@ function feedView(tail) {
   if (run?.task) {
     inner.append(entryView({ kind: 'task', text: run.task, full: run.permissions === 'full' }));
     run.trace.forEach((entry, i) => inner.append(entryView(entry, previous.has(run.id + ':' + i), run.id + ':' + i)));
+    if (run === state.active) {
+      const live = node('div'); live.id = 'live-reply'; live.hidden = !run.partial;
+      if (run.partial) live.append(entryView({ kind: 'message', text: run.partial, streaming: true }));
+      inner.append(live);
+    }
   } else inner.append(emptyView());
   output.replaceChildren(inner);
   output.scrollTop = tail ? output.scrollHeight : top;
+}
+let paintQueued = false;
+function paintPartial() {
+  if (paintQueued) return;
+  paintQueued = true;
+  requestAnimationFrame(() => {
+    paintQueued = false;
+    const live = $('live-reply');
+    const run = state.active;
+    if (!live || !run || run !== state.current) return;
+    const feed = $('feed');
+    const tail = feed.scrollHeight - feed.clientHeight - feed.scrollTop < 70;
+    live.hidden = !run.partial;
+    live.replaceChildren(...(run.partial ? [entryView({ kind: 'message', text: run.partial, streaming: true })] : []));
+    if (tail) feed.scrollTop = feed.scrollHeight;
+  });
 }
 function conversationTitle(run) { return run.title || run.task.split(/\r?\n/, 1)[0] || 'New conversation'; }
 function focusConversation(run) {
   if (state.current !== run) $('task').value = '';
   state.current = run;
+  state.reviewScope = 'run'; state.selectedFile = '';
+  refreshRunReview();
   notice(''); render(true); if (state.tab === 'trace') refreshTrace(); $('task').focus();
 }
 function runsView() {
@@ -269,30 +296,62 @@ function selectedPatch(file, diff) {
   return sections.find(part => part.split('\n', 1)[0].endsWith(' b/' + file) ||
     part.includes('\n+++ b/' + file + '\n') || part.includes('\n--- a/' + file + '\n')) || '';
 }
+let reviewLoad = 0;
+async function refreshRunReview() {
+  const id = state.current?.id;
+  const order = ++reviewLoad;
+  state.runReview = null;
+  if (!id || !state.current.task || state.current === state.active) return;
+  const review = await window.barecode.runReview(id).catch(() => null);
+  if (order === reviewLoad && state.current?.id === id && state.current !== state.active) {
+    state.runReview = review; changesView();
+  }
+}
 function changesView() {
-  const w = state.workspace;
+  const work = state.workspace;
+  const sessionScope = !!state.current?.task;
+  const thisRun = sessionScope && state.reviewScope === 'run';
+  const w = thisRun ? state.runReview || { changes: [] } : work;
+  $('review-scopes').hidden = !sessionScope;
+  for (const scope of ['run', 'workspace']) {
+    const selected = thisRun ? scope === 'run' : scope === 'workspace';
+    $('review-scope-' + scope).classList.toggle('active', selected);
+    $('review-scope-' + scope).setAttribute('aria-pressed', String(selected));
+  }
+  const scopeNote = $('review-scope-note');
+  const description = thisRun ? [state.runReview ? 'Changes since this run started; includes any edits made during the run.' : '', w.notice].filter(Boolean).join(' ') : '';
+  scopeNote.hidden = !description; scopeNote.textContent = description;
   if (!w.changes.some(x => x.name === state.selectedFile)) state.selectedFile = w.changes[0]?.name || '';
   $('change-count').textContent = w.changes.length;
   $('changed-files').replaceChildren(...w.changes.map(file => {
     const btn = node('button', 'file-row' + (file.name === state.selectedFile ? ' active' : ''));
-    btn.title = file.name;
+    btn.type = 'button'; btn.title = file.name;
     btn.append(icon('file'), node('span', '', file.name), node('span', '', file.status));
     btn.addEventListener('click', () => { state.selectedFile = file.name; changesView(); });
     return btn;
   }));
-  const patch = state.selectedFile ? selectedPatch(state.selectedFile, w.diff) : '';
+  const file = w.changes.find(x => x.name === state.selectedFile);
+  const patch = file ? thisRun ? file.patch : selectedPatch(file.name, w.diff) : '';
   const pane = $('diff-view');
   if (patch) {
     const heading = node('div', 'diff-title');
     heading.append(node('span', '', 'PATCH'), node('strong', '', state.selectedFile.split('/').pop()));
     const body = node('div', 'diff-lines');
-    for (const line of patch.split('\n').filter(x => !/^(diff --git |index |--- |\+\+\+ )/.test(x)).slice(0, 260)) {
+    const lines = patch.split('\n');
+    const start = lines.findIndex(line => line.startsWith('@@'));
+    const visible = start < 0 ? lines : lines.slice(start);
+    for (const line of visible.slice(0, 260)) {
       const kind = line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : line.startsWith('@@') ? 'hunk' : '';
       body.append(node('div', 'diff-line ' + kind, line || ' '));
     }
     pane.replaceChildren(heading, body);
-  } else pane.replaceChildren(node('div', 'view-empty', w.notice || (state.selectedFile ?
-    'No tracked patch available for this file.' : 'Working tree has no changes.')));
+    if (visible.length > 260) pane.append(node('p', 'view-empty', 'Preview shows the first 260 patch lines.'));
+  } else {
+    const message = file?.notice || w.notice || (thisRun ? !state.runReview ? state.current === state.active ?
+      'Run changes will appear after execution.' : 'No saved changes for this run.' : 'No changes during this run.' :
+      state.selectedFile ? 'No tracked patch available for this file.' : 'Working tree has no changes.');
+    pane.replaceChildren(node('div', 'view-empty', message));
+  }
 }
 let traceSequence = 0;
 async function readTrace(entry) {
@@ -453,12 +512,15 @@ function reviewView() {
   $('review-close').disabled = !!state.pending;
 }
 function controls() {
-  const [text, css] = statuses[state.current?.status || 'idle'];
+  const runPhase = state.current && state.current === state.active ? state.active.phase : null;
+  const [text, css] = runPhase ? [phases[runPhase] || 'Running', runPhase === 'approval' || runPhase === 'stopping' ? 'warn' : 'busy'] :
+    statuses[state.current?.status || 'idle'];
   $('run-status').className = 'run-status ' + css;
   $('run-status').hidden = !state.current;
   $('run-status').replaceChildren(node('i'), document.createTextNode(text));
   $('composer-area').hidden = !state.workspace.path;
   $('start').hidden = !!state.active; $('stop').hidden = !state.active;
+  $('stop').disabled = ['stopping', 'reviewing'].includes(state.active?.phase);
   $('start').disabled = !$('task').value.trim() || !state.loaded || state.permissionBusy || state.manageBusy;
   permissionView();
   $('task').disabled = $('model-label').disabled = !!state.active || state.manageBusy;
@@ -627,6 +689,7 @@ async function loadWorkbench() {
     state.permissions = current.permissions === 'full' ? 'full' : 'ask';
     state.runs = current.runs.map(fromRecord); state.current = state.active = state.runs.find(r => r.id === current.activeId) || null;
     state.pending = current.approval;
+    if (state.active) { state.active.phase = current.phase; state.active.partial = current.partial || ''; }
     if (state.pending && state.active) { state.active.status = 'approval'; state.review = true; }
     if (current.error) notice(current.error);
     state.loaded = true; render();
@@ -644,7 +707,8 @@ async function launch() {
   const backup = previous && { trace: [...run.trace], status: run.status, meter: run.meter, task: run.task, permissions: run.permissions };
   if (previous?.status === 'draft') Object.assign(run, { task, status: 'active', permissions: state.permissions });
   else if (previous) applyRunEvent(run, 'user', { task, permissions: state.permissions });
-  state.active = run;
+  state.active = run; run.phase = 'requesting'; run.partial = '';
+  state.reviewScope = 'run'; state.runReview = null; state.selectedFile = ''; reviewLoad++;
   notice(''); render(true);
   try {
     const response = await window.barecode.run({ task, ...state.config, sessionId: previous?.id ?? null });
@@ -672,12 +736,28 @@ window.barecode.onEvent(({ type, data }) => {
   }
   if (type === 'archive-error') { notice(data); return; }
   if (type === 'trace') { if (state.tab === 'trace') refreshTrace(); return; }
+  if (type === 'run-review') {
+    if (state.current?.id === data.sessionId) { state.runReview = data.review; changesView(); }
+    return;
+  }
   const run = state.active;
   if (!run) return;
+  if (type === 'phase') {
+    run.phase = data.phase;
+    if (run.phase === 'requesting' || run.phase === 'stopping') { run.partial = ''; paintPartial(); }
+    controls(); return;
+  }
+  if (type === 'delta') {
+    if (run.phase === 'stopping') return;
+    run.partial = (run.partial || '') + data.text;
+    if (run.phase !== 'responding') { run.phase = 'responding'; controls(); }
+    paintPartial(); return;
+  }
+  if (['message', 'final', 'error', 'stopped'].includes(type)) { run.partial = ''; run.phase = null; }
   applyRunEvent(run, type, data);
-  if (type === 'approval') { state.pending = data; run.status = 'approval'; state.review = true; }
+  if (type === 'approval') { state.pending = data; run.status = 'approval'; run.phase = 'approval'; state.review = true; }
   else if (type === 'error' || type === 'stopped') state.pending = null;
-  else if (type === 'closed') { state.active = null; state.pending = null; }
+  else if (type === 'closed') { run.phase = null; state.active = null; state.pending = null; }
   if (type === 'meter' && !data.startsWith('context ')) meterView();
   else render(true);
 });
@@ -701,6 +781,9 @@ document.addEventListener('click', event => {
 });
 $('review-toggle').onclick = () => { if (!state.pending) { state.review = !state.review; reviewView(); } };
 $('review-close').onclick = () => { if (!state.pending) { state.review = false; reviewView(); } };
+for (const scope of ['run', 'workspace']) $('review-scope-' + scope).onclick = () => {
+  state.reviewScope = scope; state.selectedFile = ''; changesView();
+};
 $('refresh').onclick = async () => {
   if (!state.workspace.path) return changesView();
   try {

@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Barecode — Workbench</title>
   <link rel="stylesheet" href="style.css">
+  <script src="markdown.js" defer></script>
   <script src="renderer.js" defer></script>
 </head>
 <body>
@@ -75,7 +76,7 @@
       <div class="inspector-body">
         <section id="approval-panel" class="approve" hidden></section>
         <div class="inspect-tabs" role="group" aria-label="Review view"><button id="changes-tab" class="tab active" type="button" aria-pressed="true">Changes <span id="change-count">0</span></button><button id="tools-tab" class="tab" type="button" aria-pressed="false">Shell <span id="tool-count">0</span></button><button id="trace-tab" class="tab" type="button" aria-pressed="false">Trace</button><button id="refresh" type="button" class="icon-btn sm" title="Refresh Git changes" aria-label="Refresh Git changes"><svg><use href="#i-refresh"/></svg></button></div>
-        <section id="changes-view" class="inspect-view"><div id="changed-files" class="changed-files"></div><div id="diff-view" class="diff-view"></div></section>
+        <section id="changes-view" class="inspect-view"><div id="review-scopes" class="review-scopes" role="group" aria-label="Change scope"><button id="review-scope-run" class="tab" type="button">This run</button><button id="review-scope-workspace" class="tab" type="button">Working tree</button></div><p id="review-scope-note" class="review-scope-note" hidden></p><div id="changed-files" class="changed-files"></div><div id="diff-view" class="diff-view"></div></section>
         <section id="tools-view" class="inspect-view" hidden></section>
         <section id="trace-view" class="inspect-view trace-view" aria-label="Model request trace" hidden></section>
       </div>

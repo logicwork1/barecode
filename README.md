@@ -64,7 +64,7 @@ For a compatible gateway, use `--provider compatible --api-base https://your-gat
 
 ## Sessions
 
-In the desktop sidebar, use **New conversation** or the **…** menu to rename, fork, and delete a conversation. Select it and send a follow-up to continue. Open **Review → Trace** to inspect model calls made by the selected conversation.
+In the desktop sidebar, use **New conversation** or the **…** menu to rename, fork, and delete a conversation. Select it and send a follow-up to continue. Replies stream while the model is responding. Open **Review → Changes → This run** to separate new changes from pre-existing workspace changes, or **Review → Trace** to inspect model calls.
 
 ```sh
 barecode sessions new --cwd /path/to/repo --name 'Investigate tests'

@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('barecode', Object.freeze({
   state: () => ipcRenderer.invoke('workbench:state'),
   select: (folder) => ipcRenderer.invoke('workbench:select', folder),
+  runReview: (id) => ipcRenderer.invoke('workbench:run-review', id),
   traceList: (id) => ipcRenderer.invoke('workbench:trace-list', id),
   traceRead: (id, entry) => ipcRenderer.invoke('workbench:trace-read', id, entry),
   newConversation: () => ipcRenderer.invoke('workbench:conversation-new'),

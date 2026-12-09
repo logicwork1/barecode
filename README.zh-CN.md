@@ -64,7 +64,7 @@ barecode --cwd /path/to/repo --model YOUR_MODEL '修复失败的测试'
 
 ## 会话管理
 
-桌面侧栏可以**新建会话**，也可以从每条会话的 **…** 菜单重命名、Fork 或删除。打开历史会话后直接发送即可续聊。右侧 **Review → Trace** 用于检查选中会话的模型请求。
+桌面侧栏可以**新建会话**，也可以从每条会话的 **…** 菜单重命名、Fork 或删除。打开历史会话后直接发送即可续聊。模型回复会流式展示。右侧 **Review → Changes → This run** 可以把本轮改动与运行前已有的改动分开看；**Review → Trace** 用于检查模型请求。
 
 ```sh
 barecode sessions new --cwd /path/to/repo --name '排查测试'
