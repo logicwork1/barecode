@@ -1,0 +1,12 @@
+const path = require('node:path');
+const os = require('node:os');
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const root = path.resolve(__dirname, '..');
+const rustupCargo = path.join(os.homedir(), '.cargo', 'bin', 'cargo');
+const cargo = process.env.CARGO || (fs.existsSync(rustupCargo) ? rustupCargo : 'cargo');
+const args = ['build', '--locked', '-p', 'barecode', '--target-dir', path.join(root, 'target')];
+if (process.argv.includes('--release')) args.push('--release');
+const result = spawnSync(cargo, args, { cwd: root, stdio: 'inherit' });
+if (result.error) console.error('Could not start Cargo. Install stable Rust or set CARGO to its executable.');
+process.exit(result.status ?? 1);

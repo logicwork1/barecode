@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Barecode — Workbench</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 6 6 6-6 6m8 0h7"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h7l2 2h9v12H3z"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M6 7v10m12-10v3c0 3-3 4-6 4H6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-enter" viewBox="0 0 24 24"><path d="M20 5v8a2 2 0 0 1-2 2H4m5-5-5 5 5 5"/></symbol>
+    <symbol id="i-cog" viewBox="0 0 24 24"><path d="m10 4-1 2-2 1-2 0-2 4 1 2 1 2v2l4 2 2-1h2l2 1 4-2v-2l1-2 1-2-2-4h-2l-2-1-1-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5zm9 0v6h5M8 13h8m-8 4h8"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5m-4-3a8 8 0 0 1 14-3l1 6M4 12l1 6a8 8 0 0 0 14-3"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19m0-14-1.5 1.5m-11 11L5 19"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 14a8.5 8.5 0 0 1-10.5-10.5A8.5 8.5 0 1 0 20.5 14Z"/></symbol>
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 1 2 5m-2-9v4h4m4-5v5l3 2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zm-9 9 9 5 9-5M3 16l9 5 9-5"/></symbol>
+  </svg>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">&gt;_</span><span>Barecode</span></div>
+    <div class="top-right"><button id="review-toggle" type="button" class="review-toggle" aria-controls="inspector" aria-expanded="false" disabled><svg><use href="#i-layers"/></svg> Review <span id="review-count" hidden>0</span></button></div>
+  </header>
+  <div id="workbench" class="workbench" data-review="closed">
+    <aside class="sidebar" aria-label="Workspace navigation">
+      <div class="sidebar-content">
+        <button id="new-task" type="button" class="new-task" disabled><svg><use href="#i-plus"/></svg> New conversation</button>
+        <div class="section-label"><span>Workspaces</span><button id="open-folder" class="icon-btn sm" title="Open folder" aria-label="Open folder"><svg><use href="#i-plus"/></svg></button></div>
+        <div id="workspaces" class="workspaces"></div>
+        <div class="section-label runs-label"><span>Conversations</span></div>
+        <div id="runs" class="runs"></div>
+      </div>
+      <div class="sidebar-bottom">
+        <button id="settings" class="quiet-btn" title="Settings"><svg><use href="#i-cog"/></svg><span>Settings</span></button>
+      </div>
+    </aside>
+    <main class="main-panel">
+      <div class="session-bar"><div class="session-heading"><svg><use href="#i-folder"/></svg><h1 id="workspace-name">Workspaces</h1><span id="workspace-branch" hidden></span></div><span id="run-status" class="run-status" hidden></span></div>
+      <p id="workbench-notice" class="workbench-notice" role="status" hidden></p>
+      <div id="feed" class="feed" aria-label="Task transcript" tabindex="0"></div>
+      <div id="composer-area" class="composer-area" hidden>
+        <form id="composer" class="composer">
+          <div class="compose-line"><textarea id="task" aria-label="Coding task" rows="2" maxlength="32000" placeholder="Ask Barecode to write, fix, or explain code…"></textarea></div>
+          <div class="compose-bottom">
+            <div id="model-picker" class="model-picker">
+              <button id="model-label" class="model-label" type="button" aria-haspopup="dialog" aria-controls="model-menu" aria-expanded="false">Select model</button>
+              <div id="model-menu" class="model-menu" role="dialog" aria-label="Choose a model" hidden>
+                <header><strong id="model-provider">ChatGPT</strong><button id="models-refresh" class="icon-btn sm" type="button" title="Refresh models" aria-label="Refresh models"><svg><use href="#i-refresh"/></svg></button></header>
+                <input id="models-search" type="search" autocomplete="off" placeholder="Search models…" aria-label="Search models">
+                <p id="models-message" role="status" hidden></p>
+                <div id="models-list" class="models-list"></div>
+                <button id="models-settings" class="model-menu-settings" type="button"><svg><use href="#i-cog"/></svg> Manage providers</button>
+              </div>
+            </div>
+            <label id="permission-picker" class="permission-picker"><svg aria-hidden="true"><use href="#i-lock"/></svg><select id="permission-mode" aria-label="Command permissions"><option value="ask">Ask every time</option><option value="full">Full access</option></select></label>
+            <button id="start" class="run-btn" type="submit">Run <svg><use href="#i-arrow"/></svg></button><button id="stop" class="stop-btn" type="button" hidden><svg><use href="#i-stop"/></svg> Stop</button>
+          </div>
+        </form>
+        <div class="composer-note"><span id="permission-hint">Host commands require approval</span><span><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for newline</span></div>
+      </div>
+    </main>
+    <aside id="inspector" class="inspector" aria-label="Review" hidden>
+      <div class="inspector-heading"><svg><use href="#i-layers"/></svg><h2>Review</h2><button id="review-close" class="icon-btn sm" type="button" aria-label="Close review"><svg><use href="#i-close"/></svg></button></div>
+      <div class="inspector-body">
+        <section id="approval-panel" class="approve" hidden></section>
+        <div class="inspect-tabs" role="group" aria-label="Review view"><button id="changes-tab" class="tab active" type="button" aria-pressed="true">Changes <span id="change-count">0</span></button><button id="tools-tab" class="tab" type="button" aria-pressed="false">Shell <span id="tool-count">0</span></button><button id="trace-tab" class="tab" type="button" aria-pressed="false">Trace</button><button id="refresh" type="button" class="icon-btn sm" title="Refresh Git changes" aria-label="Refresh Git changes"><svg><use href="#i-refresh"/></svg></button></div>
+        <section id="changes-view" class="inspect-view"><div id="changed-files" class="changed-files"></div><div id="diff-view" class="diff-view"></div></section>
+        <section id="tools-view" class="inspect-view" hidden></section>
+        <section id="trace-view" class="inspect-view trace-view" aria-label="Model request trace" hidden></section>
+      </div>
+      <section class="meter"><div class="section-label"><span>Task usage</span><span id="turn-count">—</span></div><div class="metric-grid">
+        <div><small>INPUT / OUTPUT</small><strong id="token-count">— / —</strong></div><div><small>ELAPSED</small><strong id="elapsed">—</strong></div>
+      </div></section>
+    </aside>
+  </div>
+  <dialog id="rename-dialog" class="rename-dialog" aria-labelledby="rename-title">
+    <form id="rename-form">
+      <h2 id="rename-title">Rename conversation</h2>
+      <input id="rename-input" type="text" maxlength="100" aria-label="Conversation name" required>
+      <p id="rename-error" role="status" hidden></p>
+      <footer><button id="rename-cancel" class="pref-action" type="button">Cancel</button><button id="rename-save" class="run-btn" type="submit">Save</button></footer>
+    </form>
+  </dialog>
+  <dialog id="settings-dialog" class="prefs" aria-labelledby="settings-title">
+    <div class="prefs-layout">
+      <aside class="prefs-nav" aria-label="Settings categories">
+        <button id="settings-close" class="prefs-back" type="button"><svg><use href="#i-arrow"/></svg> Back to workbench</button>
+        <div class="prefs-brand"><svg><use href="#i-cog"/></svg><strong>Settings</strong><span>LOCAL</span></div>
+        <div class="prefs-group">APPLICATION</div>
+        <button type="button" data-settings="general"><svg><use href="#i-layers"/></svg> General</button>
+        <div class="prefs-group">AI CONFIGURATION</div>
+        <button type="button" data-settings="providers"><svg><use href="#i-terminal"/></svg> Providers &amp; models</button>
+        <button type="button" data-settings="accounts"><svg><use href="#i-lock"/></svg> Accounts <i id="account-dot"></i></button>
+        <div class="prefs-group">EXECUTION</div>
+        <button type="button" data-settings="workspace"><svg><use href="#i-folder"/></svg> Workspace &amp; shell</button>
+        <span class="prefs-version">LOCAL SETTINGS</span>
+      </aside>
+      <div class="prefs-main">
+        <header class="prefs-crumb"><span>Settings</span><span>/</span><strong id="settings-breadcrumb">Providers &amp; models</strong><button id="settings-x" class="icon-btn" type="button" aria-label="Close settings" title="Close settings (Esc)"><svg><use href="#i-close"/></svg></button></header>
+        <div class="prefs-scroll">
+          <div class="prefs-intro"><div class="eyebrow" id="settings-kicker">AI CONFIGURATION</div><h2 id="settings-title">Providers &amp; models</h2><p id="settings-description">Choose which service handles your coding tasks.</p></div>
+          <section class="prefs-section" data-page="general" hidden>
+            <h3>Appearance</h3>
+            <div class="prefs-list"><div class="prefs-row"><div><strong>Color theme</strong><p id="theme-description">Warm paper, green accents, and readable diffs.</p></div><div class="theme-switch" role="group" aria-label="Color theme"><button id="theme-light" class="theme-choice" type="button" aria-pressed="true"><svg><use href="#i-sun"/></svg> Light</button><button id="theme-dark" class="theme-choice" type="button" aria-pressed="false"><svg><use href="#i-moon"/></svg> Dark</button></div></div></div>
+            <h3>Local data</h3>
+            <div class="prefs-list"><div class="prefs-row"><div><strong>Task history</strong><p>Recent tasks, commands, and tool output are stored on this Mac.</p></div><button class="pref-action" id="clear-history" type="button">Clear history…</button></div></div>
+            <p class="prefs-feedback" id="history-feedback" role="status"></p>
+          </section>
+          <section class="prefs-section" data-page="providers">
+            <h3>Default provider</h3>
+            <form id="settings-form">
+              <div class="prefs-list provider-list" aria-label="Provider">
+                <label class="provider-option"><input type="radio" name="provider" value="chatgpt" checked><span class="provider-mark">G</span><span><strong>ChatGPT</strong><small>Use your eligible ChatGPT plan. No API key required.</small></span><span id="provider-account-status" class="pref-chip">DISCONNECTED</span></label>
+                <label class="provider-option"><input type="radio" name="provider" value="openai"><span class="provider-mark">O</span><span><strong>OpenAI API</strong><small>Use an OpenAI API key with the Responses API.</small></span><span class="pref-chip">API KEY</span></label>
+                <label class="provider-option"><input type="radio" name="provider" value="compatible"><span class="provider-mark">&gt;_</span><span><strong>Compatible gateway</strong><small>Use a local or hosted Chat Completions endpoint.</small></span><span class="pref-chip">CUSTOM</span></label>
+              </div>
+              <h3>Connection</h3>
+              <div class="prefs-list">
+                <div class="prefs-row"><div><strong>Model selection</strong><p>Choose from the provider’s model list in the task composer.</p></div></div>
+                <div class="prefs-row" id="endpoint-row" hidden><div><label for="endpoint">API base</label><p>Include the API prefix, such as /v1.</p></div><input id="endpoint" type="url" value="https://api.openai.com/v1"></div>
+                <div class="prefs-row" id="api-key-row" hidden><div><label for="api-key">API key</label><p>Optional if the environment supplies one.</p></div><input id="api-key" type="password" autocomplete="off" maxlength="4096" placeholder="For this window only"></div>
+                <div class="prefs-row" id="provider-account-row"><div><strong>ChatGPT account</strong><p>Manage browser sign-in without leaving your workbench.</p></div><button id="goto-accounts" class="pref-action" type="button">Manage account</button></div>
+              </div>
+              <footer class="prefs-actions"><span id="prefs-saved" role="status"></span><button class="run-btn" type="submit">Save connection <svg><use href="#i-arrow"/></svg></button></footer>
+            </form>
+          </section>
+          <section class="prefs-section" data-page="accounts" hidden>
+            <h3>ChatGPT</h3>
+            <div class="prefs-list"><div class="prefs-row"><div><strong id="account-title">Not connected</strong><p id="account-detail">Opens the official OpenAI sign-in page in your browser.</p></div><span class="pref-chip" id="account-badge">SIGNED OUT</span></div>
+            <div class="prefs-row"><div><strong>Subscription usage</strong><p>Eligible requests use your ChatGPT plan limits, not API key billing.</p></div><button id="chatgpt-login" class="run-btn" type="button">Continue with ChatGPT <svg><use href="#i-arrow"/></svg></button><button id="chatgpt-cancel" class="pref-action" type="button" hidden>Cancel</button><button id="chatgpt-logout" class="pref-action" type="button" hidden>Sign out</button></div></div>
+            <p class="prefs-feedback" id="account-feedback" role="status"></p>
+            <p class="prefs-footnote"><svg><use href="#i-lock"/></svg> Barecode never imports credentials from another harness. Saved login credentials are encrypted by your OS when secure storage is available.</p>
+          </section>
+          <section class="prefs-section" data-page="workspace" hidden>
+            <h3>Workspace</h3>
+            <div class="prefs-list"><div class="prefs-row"><div><strong>Current folder</strong><p id="settings-folder">No workspace selected.</p></div><button class="pref-action" id="settings-folder-open" type="button">Open folder</button></div></div>
+            <h3>Execution</h3>
+            <div class="prefs-list"><div class="prefs-row"><div><strong>Command approval</strong><p>Change the mode in the task composer. Full access resets when switching workspaces or closing this window.</p></div><span id="settings-permissions" class="pref-chip">ASK EVERY TIME</span></div><div class="prefs-row"><div><strong>Shell access</strong><p>Runs as your user; the selected folder is not a sandbox.</p></div><span class="pref-chip">LOCAL HOST</span></div><div class="prefs-row"><div><strong>Tool timeout</strong><p>The model selects a limit for each shell command.</p></div><span class="pref-chip">1–120 SEC</span></div></div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

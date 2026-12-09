@@ -1,0 +1,55 @@
+{
+  "suite": "barecode-local-pilot-v1",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "engine": "barecode 0.5.0",
+  "codex": "codex-cli 0.168.0",
+  "timeout_seconds": 100,
+  "results": [
+    {
+      "task": "nearest_rank",
+      "harness": "barecode",
+      "seconds": 25.16,
+      "status": "completed",
+      "exit_code": 0,
+      "input_tokens": 3643,
+      "output_tokens": 826,
+      "cached_input_tokens": 0,
+      "passed": true
+    },
+    {
+      "task": "nearest_rank",
+      "harness": "codex",
+      "seconds": 30.63,
+      "status": "completed",
+      "exit_code": 0,
+      "input_tokens": 142456,
+      "output_tokens": 636,
+      "cached_input_tokens": 113664,
+      "passed": true
+    },
+    {
+      "task": "compact_ranges",
+      "harness": "codex",
+      "seconds": 27.59,
+      "status": "completed",
+      "exit_code": 0,
+      "input_tokens": 108362,
+      "output_tokens": 589,
+      "cached_input_tokens": 88064,
+      "passed": true
+    },
+    {
+      "task": "compact_ranges",
+      "harness": "barecode",
+      "seconds": 28.26,
+      "status": "completed",
+      "exit_code": 0,
+      "input_tokens": 3797,
+      "output_tokens": 748,
+      "cached_input_tokens": 0,
+      "passed": true
+    }
+  ],
+  "date": "2026-12-09"
+}

@@ -1,0 +1,9 @@
+/target/
+.DS_Store
+__pycache__/
+
+# Local generated previews and credentials
+/desktop/*-preview.png
+.env
+.env.*
+!.env.example

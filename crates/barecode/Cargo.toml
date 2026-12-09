@@ -1,0 +1,21 @@
+[package]
+name = "barecode"
+version = "0.5.3"
+edition = "2024"
+description = "A one-tool coding harness with a model-editable context"
+license = "MIT"
+
+[features]
+bench-sandbox = []
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+libc = "0.2"
+os_pipe = "1"
+reqwest = { version = "0.12", features = ["blocking", "json", "macos-system-configuration"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+signal-hook = "0.3"
+tempfile = "3"
+uuid = { version = "1", features = ["v4", "serde"] }
