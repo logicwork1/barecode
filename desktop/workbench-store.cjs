@@ -71,6 +71,22 @@ class WorkbenchStore {
     this.data.runs = prior;
     return null;
   }
+  importHandoff({ id, workspace, task, fromVersion, toVersion }) {
+    const existing = this.data.runs.find(r => r.id === id);
+    if (existing && (existing.path !== workspace || existing.handoff?.fromVersion !== fromVersion ||
+        existing.handoff?.toVersion !== toVersion || existing.handoff?.task !== task)) {
+      throw new Error('This handoff ID is already used by another task.');
+    }
+    const previous = this.data;
+    const run = existing || { id, path: workspace, task: '', createdAt: new Date().toISOString(),
+      status: 'draft', events: [], handoff: { task, fromVersion, toVersion } };
+    const folders = [workspace, ...previous.folders.filter(p => p !== workspace)].slice(0, 20);
+    this.data = { selected: workspace, folders,
+      runs: [run, ...previous.runs.filter(r => r !== run && folders.includes(r.path))].slice(0, count) };
+    if (this.save()) return run;
+    this.data = previous;
+    throw new Error('Could not save the handoff to local history.');
+  }
   draft(folder) {
     return this.insert({ id: randomUUID(), path: folder, task: '', createdAt: new Date().toISOString(), status: 'draft', events: [] });
   }

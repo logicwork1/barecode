@@ -50,6 +50,7 @@
       <div class="session-bar"><div class="session-heading"><svg><use href="#i-folder"/></svg><h1 id="workspace-name">Workspaces</h1><span id="workspace-branch" hidden></span></div><span id="run-status" class="run-status" hidden></span></div>
       <p id="workbench-notice" class="workbench-notice" role="status" hidden></p>
       <div id="feed" class="feed" aria-label="Task transcript" tabindex="0"></div>
+      <p id="handoff-status" class="workbench-notice" role="status" hidden></p>
       <div id="composer-area" class="composer-area" hidden>
         <form id="composer" class="composer">
           <div class="compose-line"><textarea id="task" aria-label="Coding task" rows="2" maxlength="32000" placeholder="Ask Barecode to write, fix, or explain code…"></textarea></div>
@@ -130,7 +131,7 @@
               <div class="prefs-list">
                 <div class="prefs-row"><div><strong>Model selection</strong><p>Choose from the provider’s model list in the task composer.</p></div></div>
                 <div class="prefs-row" id="endpoint-row" hidden><div><label for="endpoint">API base</label><p>Include the API prefix, such as /v1.</p></div><input id="endpoint" type="url" value="https://api.openai.com/v1"></div>
-                <div class="prefs-row" id="api-key-row" hidden><div><label for="api-key">API key</label><p>Optional if the environment supplies one.</p></div><input id="api-key" type="password" autocomplete="off" maxlength="4096" placeholder="For this window only"></div>
+                <div class="prefs-row" id="api-key-row" hidden><div><label for="api-key">API key</label><p>Saved with OS encryption when available. Leave blank to keep a saved key.</p></div><input id="api-key" type="password" autocomplete="off" maxlength="4096" placeholder="API key"><label><input id="forget-api-key" type="checkbox"> Forget saved key</label></div>
                 <div class="prefs-row" id="provider-account-row"><div><strong>ChatGPT account</strong><p>Manage browser sign-in without leaving your workbench.</p></div><button id="goto-accounts" class="pref-action" type="button">Manage account</button></div>
               </div>
               <footer class="prefs-actions"><span id="prefs-saved" role="status"></span><button class="run-btn" type="submit">Save connection <svg><use href="#i-arrow"/></svg></button></footer>

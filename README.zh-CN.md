@@ -14,6 +14,8 @@ Barecode 正在用 Barecode 开发自身。运行中的版本打开自己的源�
 
 **查看版本：** 桌面端设置左下角，或 macOS 菜单「Barecode → About Barecode」；命令行用 `barecode --version`。桌面端和内核共用同一个发布版本号，对应 [GitHub 上的 `vX.Y.Z` 标签](https://github.com/logicwork1/barecode/tags)。
 
+**v0.6.2：跨版本交接。** 维护者或旧版可以用本地交接文件启动目标客户端。新版会打开工作区并恢复可编辑的草稿；内核进程启动后记录实际启动任务的版本。登录和发送仍由用户确认。见[交接用法](docs/handoff.md)。
+
 ## Harness 的最终形态
 
 这一架构参考了 [FreeHand 论文](https://arxiv.org/abs/2612.02442)：给模型一个 Shell、上下文管理权和用量反馈，不替模型规定工作流。
@@ -60,6 +62,8 @@ npm run package:mac
 ```
 
 打开一个工作区，在 **Settings → Accounts** 登录有权限的 ChatGPT 账户，或在 **Providers & models** 配置 OpenAI API Key / Chat Completions 网关。在输入框旁的模型下拉菜单选模型，再运行任务。详见[桌面指南](desktop/README.md)。
+
+**桌面端升级保留连接。** 先退出旧版，再替换并正常启动新版，沿用同一份本地配置。ChatGPT 登录态、服务商、模型、网关地址和已加密保存的 API Key 不用重填。并排测试的新配置需要单独设置；登录失效或被撤销时需要重连。
 
 **命令行（macOS / Linux）**：安装后在环境里设置 `OPENAI_API_KEY`：
 

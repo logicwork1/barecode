@@ -222,7 +222,7 @@ function paintPartial() {
 }
 function conversationTitle(run) { return run.title || run.task.split(/\r?\n/, 1)[0] || 'New conversation'; }
 function focusConversation(run) {
-  if (state.current !== run) $('task').value = '';
+  if (state.current !== run) $('task').value = run.status === 'draft' ? run.handoff?.task || '' : '';
   state.current = run;
   state.reviewScope = 'run'; state.selectedFile = '';
   refreshRunReview();
@@ -536,7 +536,15 @@ function permissionView() {
   $('permission-hint').textContent = full ? 'Commands run without asking · Host access' : 'Host commands require approval';
   $('settings-permissions').textContent = full ? 'FULL ACCESS' : 'ASK EVERY TIME';
 }
-function render(tail = false) { workspaceView(); runsView(); feedView(tail); meterView(); tabView(); changesView(); approvalView(); reviewView(); controls(); }
+function handoffView() {
+  const handoff = state.current?.handoff;
+  const status = $('handoff-status');
+  status.hidden = !handoff;
+  status.textContent = !handoff ? '' : handoff.startedBy
+    ? `Handoff from v${handoff.fromVersion} · Started by Barecode v${handoff.startedBy}`
+    : `Handoff: v${handoff.fromVersion} → v${handoff.toVersion} · Review and send to start. Commands require approval.`;
+}
+function render(tail = false) { handoffView(); workspaceView(); runsView(); feedView(tail); meterView(); tabView(); changesView(); approvalView(); reviewView(); controls(); }
 function notice(text) {
   const banner = $('workbench-notice');
   banner.textContent = text;
@@ -616,12 +624,14 @@ function selectDraft(provider) {
   const draft = drafts[provider];
   document.querySelector(`input[name="provider"][value="${provider}"]`).checked = true;
   $('endpoint').value = draft.apiBase;
-  $('api-key').value = draft.key;
+  $('api-key').value = '';
+  $('forget-api-key').checked = false;
+  $('forget-api-key').disabled = !draft.keySaved && !draft.key;
   $('endpoint-row').hidden = $('endpoint').disabled = provider !== 'compatible';
   $('endpoint').required = provider === 'compatible';
   $('api-key-row').hidden = $('api-key').disabled = provider === 'chatgpt';
   $('provider-account-row').hidden = provider !== 'chatgpt';
-  $('api-key').placeholder = provider === 'openai' ? 'Or OPENAI_API_KEY' : 'Or BARECODE_API_KEY';
+  $('api-key').placeholder = draft.keySaved ? 'Saved securely' : provider === 'openai' ? 'Or OPENAI_API_KEY' : 'Or BARECODE_API_KEY';
   $('prefs-saved').textContent = '';
 }
 function readDraft() {
@@ -689,10 +699,15 @@ async function loadWorkbench() {
     state.workspace = current.workspace || noWorkspace; state.folders = current.folders;
     state.permissions = current.permissions === 'full' ? 'full' : 'ask';
     state.runs = current.runs.map(fromRecord); state.current = state.active = state.runs.find(r => r.id === current.activeId) || null;
+    if (!state.current) {
+      state.current = state.runs.find(r => r.id === current.handoffId && r.path === state.workspace.path) ||
+        state.runs.find(r => r.path === state.workspace.path && r.status === 'draft' && r.handoff) || null;
+      if (state.current?.status === 'draft') $('task').value = state.current.handoff?.task || '';
+    }
     state.pending = current.approval;
     if (state.active) { state.active.phase = current.phase; state.active.partial = current.partial || ''; }
     if (state.pending && state.active) { state.active.status = 'approval'; state.review = true; }
-    if (current.error) notice(current.error);
+    if (current.error || current.handoffError) notice(current.error || current.handoffError);
     state.loaded = true; render();
   } catch { notice('Could not read local workspace state.'); }
 }
@@ -730,6 +745,11 @@ async function launch() {
 }
 
 window.barecode.onEvent(({ type, data }) => {
+  if (type === 'handoff-started') {
+    const run = state.runs.find(r => r.id === data.id);
+    if (run?.handoff) { run.handoff.startedBy = data.version; handoffView(); }
+    return;
+  }
   if (type === 'account') { setAccount(data); return; }
   if (type === 'workspace') {
     if (data?.path === state.workspace.path) { state.workspace = data; workspaceView(); changesView(); }
@@ -838,7 +858,7 @@ $('goto-accounts').onclick = () => pageSettings('accounts');
 $('chatgpt-login').onclick = () => operateAccount(true);
 $('chatgpt-cancel').onclick = () => window.barecode.cancelLogin();
 $('chatgpt-logout').onclick = () => operateAccount(false);
-$('settings-form').onsubmit = (event) => {
+$('settings-form').onsubmit = async (event) => {
   event.preventDefault();
   const config = readDraft();
   if (config.provider === 'compatible') {
@@ -849,14 +869,27 @@ $('settings-form').onsubmit = (event) => {
     } catch { $('prefs-saved').textContent = 'Use HTTPS, or HTTP for loopback only.'; return; }
   }
   const saved = savedProviders[config.provider];
-  if (saved.apiBase !== config.apiBase || saved.key !== config.key) config.model = '';
-  state.config = savedProviders[config.provider] = config;
-  state.catalog = null;
+  const forgetKey = config.provider !== 'chatgpt' && $('forget-api-key').checked;
+  const suppliedKey = forgetKey ? '' : config.key;
+  const sameEndpoint = saved.apiBase === config.apiBase;
+  if (!sameEndpoint || suppliedKey || forgetKey) config.model = '';
+  const form = event.currentTarget;
+  const button = form.querySelector('button[type=submit]');
+  button.disabled = true;
   choseProvider = true;
-  saveSelection().then(ok => {
-    $('prefs-saved').textContent = ok ? 'Connection saved.' : 'Connection saved for this window only.';
-  }).catch(() => { $('prefs-saved').textContent = 'Connection saved for this window only.'; });
-  workspaceView(); loadModels(true);
+  try {
+    const ok = await window.barecode.savePreferences({ ...config, key: suppliedKey, forgetKey });
+    const preferences = await window.barecode.preferences();
+    config.keySaved = preferences?.connections?.[config.provider]?.keySaved && preferences.connections[config.provider].apiBase === config.apiBase;
+    config.key = ok && suppliedKey ? '' : suppliedKey || (!forgetKey && sameEndpoint ? saved.key : '') || '';
+    state.config = savedProviders[config.provider] = config;
+    drafts[config.provider] = { ...config };
+    if (draftProvider === config.provider) selectDraft(config.provider);
+    state.catalog = null;
+    $('prefs-saved').textContent = ok ? 'Connection saved.' : suppliedKey ? 'Could not save the key securely. The new key is available for this window only.' : 'Could not save all connection settings.';
+    workspaceView(); loadModels(true);
+  } catch { $('prefs-saved').textContent = 'Could not save connection settings.'; }
+  finally { button.disabled = false; }
 };
 $('permission-mode').onchange = async event => {
   if (state.active || state.permissionBusy) { permissionView(); return; }
@@ -893,7 +926,10 @@ render(); loadWorkbench();
 Promise.allSettled([window.barecode.preferences(), refreshAccount()]).then(([pref]) => {
   if (pref.status === 'fulfilled' && pref.value && !choseProvider) {
     const settings = pref.value;
-    state.config = savedProviders[settings.provider] = { ...settings, key: '' };
+    for (const provider of Object.keys(savedProviders)) {
+      if (settings.connections?.[provider]) savedProviders[provider] = { ...settings.connections[provider], key: '' };
+    }
+    state.config = savedProviders[settings.provider];
   }
   state.connectionsLoaded = true;
   workspaceView(); loadModels();

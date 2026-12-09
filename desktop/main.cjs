@@ -10,9 +10,12 @@ const { ChatGPTAuth, vault } = require('./chatgpt-auth.cjs');
 const { WorkbenchStore, writePrivate } = require('./workbench-store.cjs');
 const { listModels } = require('./model-catalog.cjs');
 const runReview = require('./run-review.cjs');
+const { readHandoff } = require('./handoff.cjs');
+const { connectionStore, publicPreferences } = require('./connections.cjs');
 const runFile = promisify(execFile);
 const page = path.join(__dirname, 'index.html');
 let win, folder, active, auth, disconnecting, archive, grantFolder, permissionPrompt;
+let startupHandoffId, startupHandoffError;
 const permissionMode = () => folder && folder === grantFolder ? 'full' : 'ask';
 
 async function snapshot(cwd = folder) {
@@ -130,23 +133,6 @@ function stopActive() {
   return true;
 }
 
-function publicPreferences(value) {
-  if (!value || !['chatgpt', 'openai', 'compatible'].includes(value.provider) ||
-      typeof value.model !== 'string' || value.model.length > 160) return null;
-  let apiBase = '';
-  if (value.provider === 'compatible') {
-    if (typeof value.apiBase !== 'string' || value.apiBase.length > 2048) return null;
-    try {
-      const u = new URL(value.apiBase);
-      if (u.username || u.password || u.search || u.hash || !(u.protocol === 'https:' ||
-          (u.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname)))) return null;
-      apiBase = value.apiBase;
-    } catch { return null; }
-  }
-  // Do not persist bearer tokens, including typed API keys.
-  return { provider: value.provider, model: value.model, apiBase };
-}
-
 const appearanceFile = () => path.join(app.getPath('userData'), 'appearance.json');
 const themeBackground = { light: '#f7f8f3', dark: '#0d100e' };
 function appearance() {
@@ -174,7 +160,7 @@ function installChannels() {
   }
   register('state', async () => {
     const workspace = await snapshot();
-    return { appVersion: app.getVersion(), workspace, folders: folders(), permissions: permissionMode(), runs: archive.data.runs, activeId: active?.record.id || null,
+    return { appVersion: app.getVersion(), handoffId: startupHandoffId, handoffError: startupHandoffError, workspace, folders: folders(), permissions: permissionMode(), runs: archive.data.runs, activeId: active?.record.id || null,
       approval: active?.approval || null, phase: active?.phase || null, partial: active?.partial || '', error: archive.unreadable ? 'Local task history could not be read. Its file was not overwritten.' : '' };
   });
   register('choose', async () => {
@@ -305,15 +291,9 @@ function installChannels() {
   });
   const publishAccount = () => notify(win, 'account', auth.status());
   const errorText = (error) => error instanceof Error && error.constructor === Error ? error.message : 'ChatGPT account operation failed.';
-  const prefs = path.join(app.getPath('userData'), 'model-settings.json');
-  register('preferences', () => {
-    try { return publicPreferences(JSON.parse(fs.readFileSync(prefs, 'utf8'))); }
-    catch { return null; }
-  });
-  register('preferences-save', (value) => {
-    const saved = publicPreferences(value);
-    return !!saved && writePrivate(prefs, saved);
-  });
+  const connections = connectionStore(app.getPath('userData'), safeStorage);
+  register('preferences', () => connections.preferences());
+  register('preferences-save', (value) => connections.save(value));
   register('appearance', appearance);
   register('appearance-save', (theme) => {
     if (theme !== 'dark' && theme !== 'light') return false;
@@ -327,7 +307,7 @@ function installChannels() {
     if (config.provider === 'chatgpt' && (!auth.status().connected || disconnecting)) {
       return { error: 'Connect ChatGPT to see the models on your plan.' };
     }
-    const key = config.provider === 'chatgpt' ? '' : value.key ||
+    const key = config.provider === 'chatgpt' ? '' : value.key || connections.key(config) ||
       (config.provider === 'openai' ? process.env.OPENAI_API_KEY : process.env.BARECODE_API_KEY);
     const wasConnected = auth.status().connected;
     try {
@@ -364,14 +344,18 @@ function installChannels() {
     if (opts.provider === 'chatgpt' && (!auth.status().connected || auth.status().pending || disconnecting)) {
       return { error: 'Connect ChatGPT under Settings → Accounts before running.' };
     }
+    const config = publicPreferences(opts);
+    if (!config) return { error: 'Configure a valid model endpoint first.' };
+    const key = config.provider === 'chatgpt' ? '' : opts.key || connections.key(config);
     const here = win;
     const cwd = folder;
-    const permissions = permissionMode();
     const selectedSession = opts.sessionId !== undefined && opts.sessionId !== null;
     const previous = selectedSession ? archive.find(cwd, opts.sessionId) : null;
     if (selectedSession && (!previous || previous.status === 'running')) {
       return { error: 'This conversation is not available in the current workspace.' };
     }
+    const handoff = previous?.status === 'draft' ? previous.handoff : null;
+    const permissions = handoff ? 'ask' : permissionMode();
     const resume = !!previous && previous.status !== 'draft';
     const priorMessages = resume ? archive.visibleMessages(previous) : [];
     const settings = { ...opts, permissions };
@@ -445,6 +429,11 @@ function installChannels() {
         publish(event.type, event.data);
       } catch { /* Ignore output that is not a bridge event. */ }
     });
+    if (handoff) child.once('spawn', () => {
+      handoff.startedBy = app.getVersion();
+      if (archive.save()) notify(here, 'handoff-started', { id: record.id, version: handoff.startedBy });
+      else notify(here, 'archive-error', 'Handoff started, but the version receipt could not be saved.');
+    });
     child.on('error', () => {
       terminal = true;
       publish('error', 'Could not start the Barecode engine. Rebuild or reinstall Barecode.');
@@ -470,7 +459,7 @@ function installChannels() {
       const fresh = await snapshot(cwd);
       if (folder === cwd && !active) notify(here, 'workspace', fresh);
     });
-    child.stdin.write(JSON.stringify({ cwd, contextPath, traceDir, resume, priorMessages, ...Object.fromEntries(Object.keys(limits).map(k => [k, opts[k]])) }) + '\n');
+    child.stdin.write(JSON.stringify({ cwd, contextPath, traceDir, resume, priorMessages, ...config, task: opts.task, key }) + '\n');
     return { ok: true, id: record.id };
   });
   register('decide', (id, allow) => {
@@ -507,7 +496,12 @@ if (!app.isPackaged && process.env.BARECODE_E2E === '1' && process.env.BARECODE_
   app.setPath('userData', process.env.BARECODE_E2E_PROFILE);
 }
 const primary = app.requestSingleInstanceLock();
-if (!primary) app.quit();
+if (!primary) {
+  if (process.argv.some(arg => arg === '--barecode-handoff' || arg.startsWith('--barecode-handoff='))) {
+    console.error('The target profile is already open. Quit it before launching a handoff.');
+    app.exit(1);
+  } else app.quit();
+}
 app.on('second-instance', () => { if (win && !win.isDestroyed()) { win.show(); win.focus(); } });
 app.whenReady().then(() => {
   if (!primary) return;
@@ -516,6 +510,12 @@ app.whenReady().then(() => {
     { role: 'appMenu' }, { role: 'editMenu' }, { role: 'windowMenu' },
   ]) : null);
   archive = new WorkbenchStore(path.join(app.getPath('userData'), 'workbench.json'));
+  try {
+    const handoff = readHandoff(process.argv, app.getVersion());
+    if (handoff) startupHandoffId = archive.importHandoff(handoff).id;
+  } catch (error) {
+    startupHandoffError = `Could not open the release handoff: ${error.message}`;
+  }
   try { if (archive.data.selected && fs.statSync(archive.data.selected).isDirectory()) folder = archive.data.selected; }
   catch { /* Keep unavailable folders listed for explicit recovery. */ }
   // Use Chromium's system network settings, like the sign-in browser; do not import its cookies.

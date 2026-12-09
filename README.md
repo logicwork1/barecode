@@ -14,6 +14,8 @@ The v0.6.0 harness was used to review itself and prepare v0.6.1, which makes cli
 
 **Find your version:** Desktop → Settings (sidebar footer) or macOS → Barecode → About Barecode; CLI → `barecode --version`. Desktop and engine share one release number, tracked by [GitHub `vX.Y.Z` tags](https://github.com/logicwork1/barecode/tags).
 
+**v0.6.2: version handoff.** A maintainer or the previous harness can launch the target client with a local handoff file. The target opens the workspace and restores an editable draft, then records its version when its worker starts. Login and submission stay with the operator. See [Version handoff](docs/handoff.md).
+
 ## Architecture vision
 
 Barecode’s architecture draws on the [FreeHand paper](https://arxiv.org/abs/2612.02442): give the model one shell, control over its own context, and a meter, rather than prescribe a workflow.
@@ -60,6 +62,8 @@ npm run package:mac
 ```
 
 Open a workspace. Under **Settings → Accounts**, connect an eligible ChatGPT account, or configure an OpenAI API key or a Chat Completions gateway under **Providers & models**. Pick a model from the composer’s dropdown, then run a task. See the [desktop guide](desktop/README.md) for packaging, credentials and permissions.
+
+**Desktop upgrades keep your connection.** Quit Barecode before replacing the app, then launch normally with the same local profile. Your ChatGPT sign-in, provider, model, gateway endpoint, and securely saved API keys do not need to be entered again. A separate profile needs its own configuration; an expired or revoked sign-in may need reconnecting.
 
 **CLI (macOS/Linux).** Install from source, then set `OPENAI_API_KEY` in your environment:
 

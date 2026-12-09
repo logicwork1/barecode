@@ -20,6 +20,17 @@ module.exports = async (win) => {
   };
   try {
     await new Promise(resolve => win.webContents.once('did-finish-load', resolve));
+    if (process.env.BARECODE_E2E_HANDOFF) {
+      const spec = JSON.parse(process.env.BARECODE_E2E_HANDOFF);
+      await expect(`document.getElementById('task').value === ${JSON.stringify(spec.task)} &&
+        document.getElementById('handoff-status').textContent.includes('v${spec.fromVersion} → v${spec.toVersion}')`, 'Handoff not shown');
+      assert.equal(await js(`document.getElementById('stop').hidden`), true);
+      await js(`document.getElementById('composer').requestSubmit()`);
+      await expect(`document.getElementById('settings-dialog').open && !document.querySelector('[data-page=accounts]').hidden`, 'Signed-out handoff should ask for login');
+      assert.equal(await js(`document.getElementById('task').value`), spec.task);
+      code = 0;
+      return;
+    }
     await expect(`document.querySelector('.empty-project h2')?.textContent === 'Open a workspace' && !document.getElementById('open-folder').disabled`, 'Clean start was not rendered');
     assert.equal(await js(`document.querySelectorAll('.run-link').length`), 0);
     assert.equal(await js(`document.getElementById('composer-area').hidden`), true);
@@ -157,6 +168,9 @@ module.exports = async (win) => {
     assert.equal(settings.provider, 'compatible');
     assert.equal(settings.model, 'fixture-mock');
     assert.equal(settings.key, undefined);
+    const publicPrefs = await js(`window.barecode.preferences()`);
+    assert.equal(publicPrefs.connections.compatible.keySaved, true);
+    assert.equal(JSON.stringify(publicPrefs).includes('only-a-test-value'), false);
     const results = requests[1].payload.messages.filter(m => m.role === 'tool').map(m => JSON.parse(m.content));
     assert.deepEqual(results.map(r => r.status), ['denied by operator', 'exited']);
     assert.equal(results[1].output, 'updated\n');
@@ -164,6 +178,8 @@ module.exports = async (win) => {
     const sessionId = JSON.parse(fs.readFileSync(database, 'utf8')).runs[0].id;
     await win.webContents.reload();
     await expect(`document.querySelectorAll('.run-link').length === 1 && document.getElementById('model-label').textContent.includes('fixture-mock')`, 'Conversation reload failed');
+    await expect(`document.getElementById('model-label').textContent.includes('fixture-mock')`, 'Saved model not restored');
+    assert.equal(discovery.at(-1), 'Bearer only-a-test-value');
     await js(`document.querySelector('.run-link').click();
       document.getElementById('task').value = 'What does that file contain now?';
       document.getElementById('composer').requestSubmit();`);

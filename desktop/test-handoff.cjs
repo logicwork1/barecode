@@ -1,0 +1,37 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const { randomUUID } = require('node:crypto');
+const { readHandoff } = require('./handoff.cjs');
+const { WorkbenchStore } = require('./workbench-store.cjs');
+
+test('handoff validates target, rejects extra settings, and imports without replaying an existing task', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'barecode-handoff-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'handoff.json');
+  const args = [`--barecode-handoff=${file}`];
+  const spec = { schema: 1, id: randomUUID(), fromVersion: '0.6.1', toVersion: '0.6.2', workspace: dir, task: ' Check docs. ' };
+  const write = value => fs.writeFileSync(file, JSON.stringify(value));
+  write(spec);
+  assert.equal(readHandoff([], spec.toVersion), null);
+  assert.throws(() => readHandoff(args, spec.fromVersion), /target version/);
+  assert.throws(() => readHandoff([...args, ...args], spec.toVersion), /Use one/);
+  assert.throws(() => readHandoff(['--barecode-handoff=relative'], spec.toVersion), /absolute/);
+  const parsed = readHandoff(args, spec.toVersion);
+  assert.equal(parsed.task, 'Check docs.');
+  assert.equal(parsed.workspace, fs.realpathSync(dir));
+  write({ ...spec, permissions: 'full' });
+  assert.throws(() => readHandoff(args, spec.toVersion), /Invalid handoff/);
+  const store = new WorkbenchStore(path.join(dir, 'workbench.json'));
+  const draft = store.importHandoff(parsed);
+  assert.equal(draft.status, 'draft');
+  assert.equal(store.data.selected, parsed.workspace);
+  assert.equal(store.importHandoff(parsed), draft);
+  assert.throws(() => store.importHandoff({ ...parsed, task: 'different' }), /already used/);
+  store.startDraft(draft, { task: parsed.task, permissions: 'ask' });
+  store.record(draft, 'final', 'done');
+  assert.equal(store.importHandoff(parsed).status, 'done');
+  assert.equal(store.data.runs.length, 1);
+});
