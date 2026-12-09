@@ -49,3 +49,44 @@ test('Electron opens a handoff as a persisted, unsubmitted draft', { timeout: 20
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('Electron native upgrade waits for the active run and review, then reopens the same profile', {
+  skip: process.platform === 'win32' ? 'SIGUSR2 is unavailable on Windows' : false,
+  timeout: 32000,
+}, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'barecode-idle-restart-'));
+  try {
+    const profile = path.join(dir, 'profile');
+    const workspace = path.join(fs.realpathSync(dir), 'workspace');
+    fs.mkdirSync(workspace);
+    const launch = (phase, args = []) => {
+      const result = spawnSync(require('electron'), ['.', ...args], {
+        cwd: __dirname, encoding: 'utf8', timeout: 15000, killSignal: 'SIGKILL',
+        env: { ...process.env, BARECODE_E2E: '1', BARECODE_E2E_PROFILE: profile,
+          BARECODE_E2E_IDLE_RESTART: phase, BARECODE_E2E_RESTART_WORKSPACE: workspace },
+      });
+      assert.equal(result.error, undefined, `${result.error}\n${result.stdout}${result.stderr}`);
+      assert.equal(result.signal, null, result.stdout + result.stderr);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      return result;
+    };
+    assert.match(launch('run').stdout, /Native restart deferred while run was active/);
+    const history = JSON.parse(fs.readFileSync(path.join(profile, 'workbench.json'), 'utf8'));
+    assert.equal(history.selected, workspace);
+    assert.equal(history.runs.length, 1);
+    const [run] = history.runs;
+    assert.equal(run.status, 'done');
+    assert.ok(run.events.some(event => event.type === 'final'));
+    const reviews = path.join(profile, 'contexts', run.id, 'review');
+    const [review, ...extra] = fs.readdirSync(reviews);
+    assert.ok(review);
+    assert.deepEqual(extra, []);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(reviews, review), 'utf8')).changes, []);
+
+    const nonce = require('node:crypto').randomBytes(16).toString('hex');
+    const reopened = launch('reopen', [`--barecode-upgrade=${nonce}`]);
+    const receipt = JSON.parse(fs.readFileSync(path.join(profile, `upgrade-${nonce}.json`), 'utf8'));
+    assert.equal(receipt.version, require('./package.json').version);
+    assert.equal(receipt.pid, reopened.pid);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

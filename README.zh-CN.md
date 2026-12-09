@@ -10,6 +10,8 @@ Barecode 探索一种编码 harness 的最终形态：**把任务策略和上下
 
 Barecode 正在用 Barecode 开发自身。运行中的版本打开自己的源码仓库，检查 harness、提出或实现改动，并跑测试；维护者审阅后决定是否发布。验证过的下一版再接手同一个仓库的下一轮改进，才完成递归闭环。这里迭代的是 **harness 代码，不是模型权重**；客户端不会自行替换运行中的版本，也不会自动发布。
 
+[仓库内 RSI 工作流](docs/rsi.md)和[下一轮交接](rsi/NEXT.md)随源码一起版本化。macOS 或 Linux 上运行 `bash rsi/verify.sh`；在 macOS 上可加 `--desktop` 验证 Electron。换机时只需要重新配置模型凭据，不需要搬运旧对话。
+
 每个验证过的迭代都打 Git 标签，并在 [GitHub Releases](https://github.com/logicwork1/barecode/releases) 留下本次改动。macOS 用户可查看[安装与重启](docs/upgrade.md)和[版本交接](docs/handoff.md)。
 
 **查看版本：** 桌面端设置左下角，或 macOS 菜单「Barecode → About Barecode」；命令行用 `barecode --version`。桌面端和内核共用同一个发布版本号，对应 [GitHub 上的 `vX.Y.Z` 标签](https://github.com/logicwork1/barecode/tags)。

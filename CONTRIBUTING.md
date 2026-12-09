@@ -6,6 +6,8 @@ Keep task strategy in the model. Changes that add a prompt rule, tool, automatic
 
 When changing user-facing behavior, update both READMEs. Attribute benchmarks to the harness and suite version that actually produced them, and report negative results as well as wins. For security issues, see [SECURITY.md](SECURITY.md).
 
+For self-iteration, follow the [repo-local RSI workflow](docs/rsi.md) and keep the next task in [`rsi/NEXT.md`](rsi/NEXT.md). Verification and handoff do not trigger a release.
+
 ## Release versions
 
 Use one SemVer number for `crates/barecode/Cargo.toml`, its entry in `Cargo.lock`, and `desktop/package.json` / `desktop/package-lock.json`. `npm --prefix desktop run build:engine` verifies the built CLI reports the same version as the desktop package. The macOS packager copies the desktop version into the bundle metadata.

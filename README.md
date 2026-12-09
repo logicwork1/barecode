@@ -10,6 +10,8 @@ Barecode explores the end state of a coding harness: **the model owns the decisi
 
 Barecode is being developed with Barecode. A running version works on its own repository: it inspects the harness, proposes or implements changes, and runs the tests. Maintainers review the changes and decide what to release. The loop closes when the verified successor is used for the next round on the same repository. This improves the **harness code**, not model weights, and does not automatically replace the running app or publish a release.
 
+The [repo-local RSI workflow](docs/rsi.md) and [next-round handoff](rsi/NEXT.md) travel with the source. Use `bash rsi/verify.sh` on macOS or Linux; add `--desktop` on macOS to verify Electron as well.
+
 Each verified iteration gets a Git tag and a [GitHub Release](https://github.com/logicwork1/barecode/releases) with notes. For macOS, see [Install and reopen](docs/upgrade.md) and [Version handoff](docs/handoff.md).
 
 **Find your version:** Desktop → Settings (sidebar footer) or macOS → Barecode → About Barecode; CLI → `barecode --version`. Desktop and engine share one release number, tracked by [GitHub `vX.Y.Z` tags](https://github.com/logicwork1/barecode/tags).

@@ -7,6 +7,7 @@ const { execFileSync } = require('node:child_process');
 const { createServer } = require('node:http');
 
 module.exports = async (win) => {
+  if (process.env.BARECODE_E2E_IDLE_RESTART) return require('./test-idle-restart-ui.cjs')(win);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'barecode-ui-test-'));
   let server;
   let code = 1;
