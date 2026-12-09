@@ -27,7 +27,8 @@ test('Electron opens a handoff as a persisted, unsubmitted draft', { timeout: 20
     const spec = { schema: 1, id: require('node:crypto').randomUUID(), fromVersion: '0.6.1',
       toVersion: require('./package.json').version, workspace: dir, task: 'Continue Barecode development.' };
     fs.writeFileSync(file, JSON.stringify(spec), { mode: 0o600 });
-    for (const args of [[`--barecode-handoff=${file}`], []]) {
+    const nonce = '1234567890abcdef1234567890abcdef';
+    for (const args of [[`--barecode-handoff=${file}`, `--barecode-upgrade=${nonce}`], []]) {
       const { status, error, stdout, stderr } = spawnSync(require('electron'), ['.', ...args], {
         cwd: __dirname, encoding: 'utf8', timeout: 8000,
         env: { ...process.env, BARECODE_E2E: '1', BARECODE_E2E_PROFILE: profile, BARECODE_E2E_HANDOFF: JSON.stringify(spec) },
@@ -35,6 +36,11 @@ test('Electron opens a handoff as a persisted, unsubmitted draft', { timeout: 20
       assert.ifError(error);
       assert.equal(status, 0, stdout + stderr);
       const history = JSON.parse(fs.readFileSync(path.join(profile, 'workbench.json'), 'utf8'));
+      if (args.length) {
+        const receipt = JSON.parse(fs.readFileSync(path.join(profile, `upgrade-${nonce}.json`), 'utf8'));
+        assert.equal(receipt.version, spec.toVersion);
+        assert.ok(Number.isInteger(receipt.pid));
+      }
       assert.equal(history.selected, fs.realpathSync(dir));
       assert.equal(history.runs.length, 1);
       assert.equal(history.runs[0].status, 'draft');

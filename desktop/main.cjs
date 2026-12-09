@@ -523,6 +523,11 @@ app.whenReady().then(() => {
     (url, options) => net.fetch(url, { ...options, credentials: 'omit' }));
   installChannels();
   win = createWindow();
+  const upgrade = process.argv.find(arg => /^--barecode-upgrade=[a-f0-9]{32}$/.test(arg));
+  if (upgrade) win.once('ready-to-show', () => {
+    const nonce = upgrade.split('=')[1];
+    writePrivate(path.join(app.getPath('userData'), `upgrade-${nonce}.json`), { version: app.getVersion(), pid: process.pid });
+  });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) win = createWindow(); });
   if (!app.isPackaged && process.env.BARECODE_E2E === '1') require('./test-ui.cjs')(win);
 });

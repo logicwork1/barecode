@@ -10,11 +10,9 @@ Barecode 探索一种编码 harness 的最终形态：**把任务策略和上下
 
 Barecode 正在用 Barecode 开发自身。运行中的版本打开自己的源码仓库，检查 harness、提出或实现改动，并跑测试；维护者审阅后决定是否发布。验证过的下一版再接手同一个仓库的下一轮改进，才完成递归闭环。这里迭代的是 **harness 代码，不是模型权重**；客户端不会自行替换运行中的版本，也不会自动发布。
 
-我们用 v0.6.0 检查了自身，并用它准备了 v0.6.1，让客户端版本和发布流程可追踪。等 v0.6.1 接手这个仓库，才进入下一轮。
+每个验证过的迭代都打 Git 标签，并在 [GitHub Releases](https://github.com/logicwork1/barecode/releases) 留下本次改动。macOS 用户可查看[安装与重启](docs/upgrade.md)和[版本交接](docs/handoff.md)。
 
 **查看版本：** 桌面端设置左下角，或 macOS 菜单「Barecode → About Barecode」；命令行用 `barecode --version`。桌面端和内核共用同一个发布版本号，对应 [GitHub 上的 `vX.Y.Z` 标签](https://github.com/logicwork1/barecode/tags)。
-
-**v0.6.2：跨版本交接。** 维护者或旧版可以用本地交接文件启动目标客户端。新版会打开工作区并恢复可编辑的草稿；内核进程启动后记录实际启动任务的版本。登录和发送仍由用户确认。见[交接用法](docs/handoff.md)。
 
 ## Harness 的最终形态
 

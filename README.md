@@ -10,11 +10,9 @@ Barecode explores the end state of a coding harness: **the model owns the decisi
 
 Barecode is being developed with Barecode. A running version works on its own repository: it inspects the harness, proposes or implements changes, and runs the tests. Maintainers review the changes and decide what to release. The loop closes when the verified successor is used for the next round on the same repository. This improves the **harness code**, not model weights, and does not automatically replace the running app or publish a release.
 
-The v0.6.0 harness was used to review itself and prepare v0.6.1, which makes client versions and the release process explicit. The next round starts when v0.6.1 is used on this repository.
+Each verified iteration gets a Git tag and a [GitHub Release](https://github.com/logicwork1/barecode/releases) with notes. For macOS, see [Install and reopen](docs/upgrade.md) and [Version handoff](docs/handoff.md).
 
 **Find your version:** Desktop → Settings (sidebar footer) or macOS → Barecode → About Barecode; CLI → `barecode --version`. Desktop and engine share one release number, tracked by [GitHub `vX.Y.Z` tags](https://github.com/logicwork1/barecode/tags).
-
-**v0.6.2: version handoff.** A maintainer or the previous harness can launch the target client with a local handoff file. The target opens the workspace and restores an editable draft, then records its version when its worker starts. Login and submission stay with the operator. See [Version handoff](docs/handoff.md).
 
 ## Architecture vision
 
