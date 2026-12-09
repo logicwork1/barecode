@@ -16,9 +16,14 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo test --workspace --locked
       - uses: actions/setup-node@v4
-        if: runner.os == 'Linux'
         with:
           node-version: '22'
+      - name: Run Electron desktop tests (macOS)
+        if: runner.os == 'macOS'
+        timeout-minutes: 10
+        run: |
+          npm --prefix desktop ci
+          npm --prefix desktop test
       - name: Check desktop, engine and release tag versions
         if: runner.os == 'Linux'
         run: |

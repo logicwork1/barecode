@@ -33,7 +33,9 @@ module.exports = async (win) => {
       await js("document.querySelector('.run-link').click()");
       await waitFor(() => js(`document.getElementById('feed').textContent.includes(${JSON.stringify(reply)})`),
         'Saved reply not restored in transcript');
-      app.exit(0);
+      console.log('Sending native restart request to the idle app');
+      process.kill(process.pid, 'SIGUSR2');
+      // The parent expects a normal exit; do not quit from the test driver.
       return;
     }
 

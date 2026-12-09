@@ -50,7 +50,7 @@ test('Electron opens a handoff as a persisted, unsubmitted draft', { timeout: 20
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('Electron native upgrade waits for the active run and review, then reopens the same profile', {
+test('Electron native upgrade waits for saves, reopens the same profile, and quits again while idle', {
   skip: process.platform === 'win32' ? 'SIGUSR2 is unavailable on Windows' : false,
   timeout: 32000,
 }, () => {
@@ -85,6 +85,7 @@ test('Electron native upgrade waits for the active run and review, then reopens 
 
     const nonce = require('node:crypto').randomBytes(16).toString('hex');
     const reopened = launch('reopen', [`--barecode-upgrade=${nonce}`]);
+    assert.match(reopened.stdout, /Sending native restart request to the idle app/);
     const receipt = JSON.parse(fs.readFileSync(path.join(profile, `upgrade-${nonce}.json`), 'utf8'));
     assert.equal(receipt.version, require('./package.json').version);
     assert.equal(receipt.pid, reopened.pid);

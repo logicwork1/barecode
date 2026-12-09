@@ -39,3 +39,50 @@ test('workspace consent survives reopening and cannot transfer to another direct
   assert.equal(permissionStore(root).set(folder, 'ask'), true);
   assert.equal(permissionStore(root).mode(folder), 'ask');
 });
+
+test('invalid startup receipt stops the candidate before restoring and reopening the old app', {
+  skip: process.platform === 'win32' ? 'Requires POSIX process signals' : false,
+  timeout: 10000,
+}, async t => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawn, execFileSync } = require('node:child_process');
+  const { replaceInstalledApp } = require('./mac-upgrade.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'barecode-rollback-'));
+  const destination = path.join(dir, 'installed'), candidate = path.join(dir, 'staged');
+  const backup = path.join(dir, 'previous'), receipt = path.join(dir, 'receipt.json');
+  const history = path.join(dir, 'profile', 'workbench.json');
+  let child, exited = false, prior;
+  t.after(() => {
+    if (child?.pid && !exited) child.kill('SIGKILL');
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  fs.mkdirSync(destination);
+  fs.mkdirSync(candidate);
+  fs.mkdirSync(path.dirname(history));
+  const saved = { runs: [{ id: 'fixture-conversation', status: 'done' }] };
+  fs.writeFileSync(history, JSON.stringify(saved));
+  fs.writeFileSync(path.join(destination, 'app.cjs'), `
+    const fs = require('node:fs');
+    console.log(JSON.stringify({ version: '0.6.4', history: JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) }));
+  `);
+  fs.writeFileSync(path.join(candidate, 'app.cjs'), 'setInterval(() => {}, 1000);\n');
+  const appFile = path.join(destination, 'app.cjs');
+  await assert.rejects(replaceInstalledApp({ destination, candidate, backup, receipt, version: '0.6.5',
+    startupMs: 350, shutdownMs: 2000, pollMs: 20,
+    launch: () => {
+      child = spawn(process.execPath, [appFile], { stdio: 'ignore' });
+      child.once('exit', (_, signal) => { exited = signal; });
+      fs.writeFileSync(receipt, JSON.stringify({ version: '0.6.5', pid: child.pid + 1 }));
+      return child;
+    },
+    reopen: () => {
+      assert.equal(exited, 'SIGTERM');
+      prior = JSON.parse(execFileSync(process.execPath, [appFile, history], { encoding: 'utf8', timeout: 2000 }));
+    },
+  }), /did not produce a startup receipt/);
+  assert.deepEqual(prior, { version: '0.6.4', history: saved });
+  assert.equal(fs.existsSync(backup), false);
+  assert.ok(fs.existsSync(path.join(candidate, 'app.cjs')));
+});

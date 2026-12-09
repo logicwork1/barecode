@@ -35,6 +35,43 @@ async function replaceAndBoot({ backup, install, boot, stop, restore, reopen }) 
   }
 }
 
+async function replaceInstalledApp({ destination, candidate, backup, receipt, version, launch, reopen,
+  startupMs = 35_000, shutdownMs = 5_000, pollMs = 125 }) {
+  let child, ended, launchError;
+  const { performance } = require('node:perf_hooks');
+  await replaceAndBoot({
+    backup: () => fs.renameSync(destination, backup),
+    install: () => fs.renameSync(candidate, destination),
+    boot: async () => {
+      child = launch();
+      child.once('error', error => { launchError = error; });
+      child.once('exit', () => { ended = true; });
+      const deadline = performance.now() + startupMs;
+      while (performance.now() < deadline) {
+        if (launchError || ended) throw launchError || new Error('New Barecode quit before it became ready.');
+        try {
+          const state = JSON.parse(fs.readFileSync(receipt, 'utf8'));
+          if (state.version === version && state.pid === child.pid) { child.unref(); return; }
+        } catch { /* No valid startup receipt yet. */ }
+        await sleep(pollMs);
+      }
+      throw new Error('New Barecode did not produce a startup receipt.');
+    },
+    stop: async () => {
+      if (!child?.pid || ended) return;
+      child.kill('SIGTERM');
+      const deadline = performance.now() + shutdownMs;
+      while (!ended && performance.now() < deadline) await sleep(pollMs);
+      if (!ended) { child.unref(); throw new Error('The new process did not exit; refusing to replace a running app.'); }
+    },
+    restore: () => {
+      if (fs.existsSync(destination)) fs.renameSync(destination, candidate);
+      fs.renameSync(backup, destination);
+    },
+    reopen,
+  });
+}
+
 async function upgrade(stage, version, nonce) {
   if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[a-f0-9]{32}$/.test(nonce)) throw new Error('Invalid upgrade metadata.');
   const candidate = path.join(stage, 'Barecode.app');
@@ -88,38 +125,14 @@ async function upgrade(stage, version, nonce) {
     }
     verify();
     if (installedRunning()) throw new Error('Barecode reopened before installation. Try again.');
-    let child, ended, launchError;
-    await replaceAndBoot({
-      backup: () => fs.renameSync(destination, backup),
-      install: () => fs.renameSync(candidate, destination),
-      boot: async () => {
-        const args = [`--barecode-upgrade=${nonce}`];
-        if (fs.existsSync(handoff)) args.push(`--barecode-handoff=${handoff}`);
-        child = spawn(executable(destination), args, { cwd: '/', env: stockEnv(), detached: true, stdio: 'ignore' });
-        child.once('error', error => { launchError = error; });
-        child.once('exit', () => { ended = true; });
-        const deadline = Date.now() + 35_000;
-        while (Date.now() < deadline) {
-          if (launchError || ended) throw launchError || new Error('New Barecode quit before it became ready.');
-          try {
-            const state = JSON.parse(fs.readFileSync(receipt, 'utf8'));
-            if (state.version === version && state.pid === child.pid) { child.unref(); return; }
-          } catch { /* No valid startup receipt yet. */ }
-          await sleep(250);
-        }
-        throw new Error('New Barecode did not produce a startup receipt.');
+    const args = [`--barecode-upgrade=${nonce}`];
+    if (fs.existsSync(handoff)) args.push(`--barecode-handoff=${handoff}`);
+    await replaceInstalledApp({ destination, candidate, backup, receipt, version,
+      launch: () => spawn(executable(destination), args, { cwd: '/', env: stockEnv(), detached: true, stdio: 'ignore' }),
+      reopen: () => {
+        execFileSync('/usr/bin/open', [destination], { env: stockEnv() });
+        console.log(`Rollback: restored Barecode v${installed} and requested it to reopen.`);
       },
-      stop: async () => {
-        if (!child?.pid || ended) return;
-        child.kill('SIGTERM');
-        for (let i = 0; i < 40 && !ended; i++) await sleep(125);
-        if (!ended) { child.unref(); throw new Error('The new process did not exit; refusing to replace a running app.'); }
-      },
-      restore: () => {
-        if (fs.existsSync(destination)) fs.renameSync(destination, candidate);
-        fs.renameSync(backup, destination);
-      },
-      reopen: () => execFileSync('/usr/bin/open', [destination], { env: stockEnv() }),
     });
     fs.rmSync(backup, { recursive: true, force: true });
     console.log(`Barecode v${version} is ready.`);
@@ -133,4 +146,4 @@ if (require.main === module) {
   const [stage, version, nonce] = process.argv.slice(2);
   upgrade(stage, version, nonce).catch(error => { console.error(error.message); process.exitCode = 1; });
 }
-module.exports = { replaceAndBoot };
+module.exports = { replaceAndBoot, replaceInstalledApp };
