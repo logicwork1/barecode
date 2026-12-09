@@ -47,10 +47,14 @@ module.exports = async (win) => {
     const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'ignore' });
     git('init', '-q');
     fs.writeFileSync(path.join(dir, 'hello.txt'), 'old\n');
-    git('add', 'hello.txt');
+    fs.writeFileSync(path.join(dir, 'prior.txt'), 'original\n');
+    git('add', 'hello.txt', 'prior.txt');
     git('-c', 'user.email=test@example.org', '-c', 'user.name=Test', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'fixture');
+    fs.writeFileSync(path.join(dir, 'hello.txt'), 'user baseline\n');
+    fs.writeFileSync(path.join(dir, 'prior.txt'), 'user change before run\n');
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [dir] });
     const requests = [], discovery = [];
+    let finishStream;
     const useTool = (id, command) => [{ id, type: 'function', function: { name: 'bash', arguments: JSON.stringify({ command }) } }];
     server = createServer((req, res) => {
       if (req.method === 'GET' && req.url === '/v1/models') {
@@ -65,6 +69,18 @@ module.exports = async (win) => {
         const payload = JSON.parse(bytes);
         requests.push({ path: req.url, auth: req.headers.authorization, payload });
         const n = requests.length;
+        if (n === 3) {
+          const frame = event => res.write('data: ' + JSON.stringify(event) + '\n\n');
+          res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+          frame({id:'fixture-stream', choices:[{ index:0, delta:{ content:'The file now ' }, finish_reason:null }]});
+          finishStream = () => {
+            frame({choices:[{index:0,delta:{content:'contains updated.\n\n```txt\nupdated\n```\n<img src=x>'},finish_reason:null}]});
+            frame({choices:[{index:0,delta:{},finish_reason:'stop'}]});
+            frame({choices:[], usage:{prompt_tokens:100, completion_tokens:10, prompt_tokens_details:{cached_tokens:20}}});
+            res.end('data: [DONE]\n\n');
+          };
+          return;
+        }
         const calls = n === 1 ? [...useTool('deny', 'touch marker.txt'),
           ...useTool('allow', "printf 'updated\\n' > hello.txt; cat hello.txt")] :
           n === 4 ? useTool('cancel', 'touch canceled.txt') :
@@ -120,9 +136,15 @@ module.exports = async (win) => {
     assert.equal(fs.existsSync(path.join(dir, 'marker.txt')), false);
     await js(`document.getElementById('deny-command').click()`);
     await expect(`document.querySelector('#approval-panel pre')?.textContent.includes('printf')`, 'Expected second command approval');
-    assert.equal(fs.readFileSync(path.join(dir, 'hello.txt'), 'utf8'), 'old\n');
+    assert.equal(fs.readFileSync(path.join(dir, 'hello.txt'), 'utf8'), 'user baseline\n');
     await js(`document.getElementById('allow-command').click()`);
     await expect(`document.getElementById('run-status').textContent.includes('COMPLETED') && document.getElementById('diff-view').textContent.includes('+updated')`, 'Final or Git diff missing');
+    assert.deepEqual(await js(`Array.from(document.querySelectorAll('#changed-files .file-row')).map(e => e.title)`), ['hello.txt']);
+    assert.match(await js(`document.getElementById('diff-view').textContent`), /-user baseline/);
+    await js(`document.getElementById('review-scope-workspace').click()`);
+    await expect(`document.getElementById('changed-files').textContent.includes('prior.txt')`, 'Working tree did not include the pre-existing change');
+    await js(`document.getElementById('review-scope-run').click()`);
+    assert.equal(fs.readFileSync(path.join(dir, 'prior.txt'), 'utf8'), 'user change before run\n');
     assert.equal(fs.existsSync(path.join(dir, 'marker.txt')), false);
     assert.equal(fs.readFileSync(path.join(dir, 'hello.txt'), 'utf8'), 'updated\n');
     if (process.env.BARECODE_PREVIEW) fs.writeFileSync(process.env.BARECODE_PREVIEW, (await win.webContents.capturePage()).toPNG());
@@ -143,7 +165,12 @@ module.exports = async (win) => {
     await js(`document.querySelector('.run-link').click();
       document.getElementById('task').value = 'What does that file contain now?';
       document.getElementById('composer').requestSubmit();`);
+    await expect(`document.querySelector('#live-reply .reply-live') && document.getElementById('live-reply').textContent.includes('The file now') && document.getElementById('run-status').textContent.includes('Writing reply')`, 'Streaming text not visible before completion');
+    assert.ok(finishStream);
+    finishStream();
     await expect(`document.getElementById('feed').textContent.includes('The file now contains updated.') && document.getElementById('stop').hidden`, 'Follow-up did not complete');
+    assert.equal(await js(`document.querySelector('#feed .reply-code code').textContent`), 'updated');
+    assert.equal(await js(`document.querySelector('#feed img')`), null);
     const continued = JSON.parse(fs.readFileSync(database, 'utf8'));
     assert.equal(continued.runs.length, 1);
     assert.equal(continued.runs[0].id, sessionId);
@@ -162,6 +189,7 @@ module.exports = async (win) => {
     const latestTrace = await js(`window.barecode.traceRead(${JSON.stringify(sessionId)},${JSON.stringify(records[0].id)})`);
     assert.deepEqual(latestTrace.request.body, requests[2].payload);
     assert.equal(latestTrace.response.body.usage.prompt_tokens, 100);
+    assert.equal(latestTrace.response.events.length, 4);
     assert.ok(!JSON.stringify(latestTrace).includes('only-a-test-value'));
     assert.equal(await js(`window.barecode.traceRead(${JSON.stringify(sessionId)},'../chatgpt.enc')`), null);
     await js(`document.getElementById('changes-tab').click(); document.getElementById('new-task').click();`);

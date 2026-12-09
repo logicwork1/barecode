@@ -2,6 +2,7 @@ mod context;
 mod provider;
 mod runtime;
 mod sessions;
+mod stream;
 mod trace;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -82,6 +83,7 @@ fn execute(s: Settings, channel: &mut impl Channel) -> Result<String> {
     let started = Instant::now();
     let (mut total_in, mut total_out, mut total_cached) = (0u64, 0u64, 0u64);
     for turn in 1..=s.max_turns {
+        channel.emit("phase", json!({"phase":"requesting", "turn":turn}));
         let response = provider.ask(
             &system,
             ctx.messages(),
@@ -138,6 +140,7 @@ fn execute(s: Settings, channel: &mut impl Channel) -> Result<String> {
                 });
             let mut output = match command {
                 Some(c) if channel.approve(&c.command, c.timeout_s, &s.cwd)? => {
+                    channel.emit("phase", json!({"phase":"command", "turn":turn}));
                     runtime::bash(&s.cwd, &c.command, c.timeout_s)?
                 }
                 Some(_) => json!({"status":"denied by operator"}),

@@ -9,6 +9,7 @@ const { promisify } = require('node:util');
 const { ChatGPTAuth, vault } = require('./chatgpt-auth.cjs');
 const { WorkbenchStore, writePrivate } = require('./workbench-store.cjs');
 const { listModels } = require('./model-catalog.cjs');
+const runReview = require('./run-review.cjs');
 const runFile = promisify(execFile);
 const page = path.join(__dirname, 'index.html');
 let win, folder, active, auth, disconnecting, archive, grantFolder, permissionPrompt;
@@ -120,9 +121,11 @@ function enginePath() {
 }
 function stopActive() {
   const run = active;
-  if (!run || run.stopping) return false;
+  if (!run || run.stopping || run.finishing) return false;
   run.stopping = true;
   run.pending = null; run.approval = null;
+  run.phase = 'stopping';
+  notify(win, 'phase', { phase: 'stopping' });
   run.child.kill('SIGINT');
   return true;
 }
@@ -172,7 +175,7 @@ function installChannels() {
   register('state', async () => {
     const workspace = await snapshot();
     return { workspace, folders: folders(), permissions: permissionMode(), runs: archive.data.runs, activeId: active?.record.id || null,
-      approval: active?.approval || null, error: archive.unreadable ? 'Local task history could not be read. Its file was not overwritten.' : '' };
+      approval: active?.approval || null, phase: active?.phase || null, partial: active?.partial || '', error: archive.unreadable ? 'Local task history could not be read. Its file was not overwritten.' : '' };
   });
   register('choose', async () => {
     if (active) return null;
@@ -198,6 +201,18 @@ function installChannels() {
       if (response === 1 && !active && folder === selected && win === window && !window.isDestroyed()) grantFolder = selected;
     } finally { permissionPrompt = false; }
     return { mode: permissionMode() };
+  });
+  register('run-review', (id) => {
+    if (!archive.find(folder, id)) return null;
+    try {
+      realContextRoot();
+      const dir = contextDirectory(id);
+      const root = path.join(dir, 'review');
+      if (!fs.lstatSync(dir).isDirectory() || !fs.lstatSync(root).isDirectory()) return null;
+      const entries = fs.readdirSync(root, { withFileTypes: true }).filter(d => d.isFile() && traceGroupPattern.test(d.name.slice(0, -5)) && d.name.endsWith('.json'));
+      const latest = entries.map(d => d.name).sort().at(-1);
+      return latest ? readTraceFile(path.join(root, latest)) : null;
+    } catch { return null; }
   });
   register('trace-list', (id) => {
     if (!archive.find(folder, id)) return [];
@@ -363,10 +378,13 @@ function installChannels() {
     const record = !previous ? archive.begin(cwd, settings) : resume ? archive.continue(previous, settings) : archive.startDraft(previous, settings);
     if (!record) return { error: 'Could not save the task to local history. No commands were started.' };
     const contextPath = path.join(contextDirectory(record.id), 'context.json');
-    const traceDir = path.join(contextDirectory(record.id), 'trace', `${Date.now()}-${randomUUID()}`);
+    const actionId = `${Date.now()}-${randomUUID()}`;
+    const traceDir = path.join(contextDirectory(record.id), 'trace', actionId);
+    // File observation is desktop-only and never enters the model context. The first command waits for this baseline.
+    const baseline = runReview.capture(cwd).catch(() => ({ error: 'The workspace baseline could not be read.' }));
     const child = spawn(enginePath(), ['--desktop-worker'],
       { stdio: ['pipe', 'pipe', 'pipe'] });
-    const current = { child, record, pending: null, approval: null, stopping: false };
+    const current = { child, record, pending: null, approval: null, stopping: false, finishing: false, phase: 'requesting', partial: '' };
     active = current;
     let terminal = false, warned = false;
     const publish = (type, data) => {
@@ -394,15 +412,35 @@ function installChannels() {
           });
           return;
         }
-        if (event.type === 'approval') {
-          if (active !== current || current.stopping) return;
-          if (permissions === 'full') {
-            publish('command', event.data);
-            child.stdin.write(JSON.stringify({ id: event.data.id, allow: true }) + '\n');
-            return;
-          }
-          current.pending = event.data.id; current.approval = event.data;
+        if (event.type === 'phase') {
+          if (current.stopping) return;
+          current.phase = event.data.phase;
+          if (current.phase === 'requesting') current.partial = '';
+          notify(here, 'phase', event.data);
+          return;
         }
+        if (event.type === 'delta') {
+          if (current.stopping || typeof event.data.text !== 'string' || !event.data.text) return;
+          current.phase = 'responding';
+          current.partial += event.data.text;
+          notify(here, 'delta', event.data);
+          return;
+        }
+        if (event.type === 'approval') {
+          baseline.then(() => {
+            if (active !== current || current.stopping || current.finishing) return;
+            if (permissions === 'full') {
+              publish('command', event.data);
+              child.stdin.write(JSON.stringify({ id: event.data.id, allow: true }) + '\n');
+              return;
+            }
+            current.phase = 'approval';
+            current.pending = event.data.id; current.approval = event.data;
+            publish('approval', event.data);
+          });
+          return;
+        }
+        if (['message', 'final', 'error', 'stopped'].includes(event.type)) current.partial = '';
         if (['final', 'error', 'stopped'].includes(event.type)) terminal = true;
         publish(event.type, event.data);
       } catch { /* Ignore output that is not a bridge event. */ }
@@ -412,10 +450,23 @@ function installChannels() {
       publish('error', 'Could not start the Barecode engine. Rebuild or reinstall Barecode.');
     });
     child.on('close', async () => {
+      current.finishing = true;
+      current.phase = 'reviewing';
       if (!terminal) publish(current.stopping ? 'stopped' : 'error',
         current.stopping ? 'Run stopped. Previous edits remain.' : 'The Barecode engine exited unexpectedly.');
-      if (active === current) active = null;
-      notify(here, 'closed', null);
+      notify(here, 'phase', { phase: 'reviewing' });
+      try {
+        const comparison = await runReview.compare(cwd, await baseline);
+        const recordReview = { ...comparison, actionId };
+        const saved = writePrivate(path.join(contextDirectory(record.id), 'review', `${actionId}.json`), recordReview);
+        if (!saved) recordReview.notice = [recordReview.notice, 'This review could not be saved.'].filter(Boolean).join(' ');
+        notify(here, 'run-review', { sessionId: record.id, review: recordReview });
+      } catch {
+        notify(here, 'run-review', { sessionId: record.id, review: { changes: [], notice: 'Could not capture this run’s changes.', incomplete: true } });
+      } finally {
+        if (active === current) active = null;
+        notify(here, 'closed', null);
+      }
       const fresh = await snapshot(cwd);
       if (folder === cwd && !active) notify(here, 'workspace', fresh);
     });
@@ -425,6 +476,7 @@ function installChannels() {
   register('decide', (id, allow) => {
     if (typeof allow !== 'boolean' || !active || active.pending !== id || !Number.isSafeInteger(id)) return false;
     active.pending = null; active.approval = null;
+    active.phase = allow ? 'command' : 'requesting';
     active.child.stdin.write(JSON.stringify({ id, allow }) + '\n');
     return true;
   });

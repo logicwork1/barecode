@@ -36,7 +36,7 @@ function prepare(app) {
   const engine = path.join(contents, 'MacOS', 'barecode-engine');
   fs.copyFileSync(path.join(__dirname, '..', 'target', 'release', 'barecode'), engine);
   fs.chmodSync(engine, 0o755);
-  for (const file of ['index.html', 'style.css', 'renderer.js', 'main.cjs', 'preload.cjs', 'chatgpt-auth.cjs', 'workbench-store.cjs', 'model-catalog.cjs']) {
+  for (const file of ['index.html', 'style.css', 'renderer.js', 'main.cjs', 'preload.cjs', 'chatgpt-auth.cjs', 'workbench-store.cjs', 'model-catalog.cjs', 'run-review.cjs', 'markdown.js']) {
     fs.copyFileSync(path.join(__dirname, file), path.join(ui, file));
   }
   const from = path.join(contents, 'MacOS', path.basename(electron));
