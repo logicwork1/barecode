@@ -23,9 +23,51 @@ module.exports = async (win) => {
     await new Promise(resolve => win.webContents.once('did-finish-load', resolve));
     if (process.env.BARECODE_E2E_HANDOFF) {
       const spec = JSON.parse(process.env.BARECODE_E2E_HANDOFF);
+      const mode = process.env.BARECODE_E2E_HANDOFF_MODE;
+      const started = `Started by Barecode v${spec.toVersion}`;
+      if (mode === 'reimport') {
+        await expect(`document.getElementById('handoff-status').textContent.includes(${JSON.stringify(started)}) &&
+          document.getElementById('feed').textContent.includes('Handoff completed.')`, 'Completed handoff was not restored');
+        assert.equal((await js('window.barecode.state()')).activeId, null);
+        code = 0;
+        return;
+      }
       await expect(`document.getElementById('task').value === ${JSON.stringify(spec.task)} &&
         document.getElementById('handoff-status').textContent.includes('v${spec.fromVersion} → v${spec.toVersion}')`, 'Handoff not shown');
       assert.equal(await js(`document.getElementById('stop').hidden`), true);
+      if (mode === 'send') {
+        let requests = 0;
+        server = createServer((req, res) => {
+          res.setHeader('Content-Type', 'application/json');
+          if (req.url === '/v1/models') return res.end(JSON.stringify({ data: [{ id: 'handoff-fixture' }] }));
+          req.resume();
+          req.once('end', () => {
+            requests++;
+            res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Handoff completed.' }, finish_reason: 'stop' }] }));
+          });
+        });
+        await new Promise((resolve, reject) => {
+          server.once('error', reject);
+          server.listen(0, '127.0.0.1', resolve);
+        });
+        await js(`document.getElementById('settings').click();
+          document.querySelector('input[value=compatible]').click();
+          document.getElementById('endpoint').value = 'http://127.0.0.1:${server.address().port}/v1';
+          document.getElementById('settings-form').requestSubmit();
+          document.getElementById('settings-close').click();
+          document.getElementById('model-label').click();`);
+        await expect(`document.querySelector('.model-option')?.textContent.includes('handoff-fixture')`, 'Fixture model missing');
+        await js(`document.querySelector('.model-option').click()`);
+        assert.equal(requests, 0);
+        assert.equal((await js('window.barecode.state()')).runs[0].status, 'draft');
+        await js(`document.getElementById('start').click()`);
+        await expect(`document.getElementById('handoff-status').textContent.includes(${JSON.stringify(started)}) &&
+          document.getElementById('feed').textContent.includes('Handoff completed.') && document.getElementById('stop').hidden`,
+          'Sending the draft did not complete with a version receipt');
+        assert.equal(requests, 1);
+        code = 0;
+        return;
+      }
       await js(`document.getElementById('composer').requestSubmit()`);
       await expect(`document.getElementById('settings-dialog').open && !document.querySelector('[data-page=accounts]').hidden`, 'Signed-out handoff should ask for login');
       assert.equal(await js(`document.getElementById('task').value`), spec.task);

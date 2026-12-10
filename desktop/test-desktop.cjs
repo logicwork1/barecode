@@ -19,7 +19,7 @@ test('Electron workspace, local history, model picker, full access, approval, an
 });
 
 
-test('Electron opens a handoff as a persisted, unsubmitted draft', { timeout: 20000 }, () => {
+test('Electron preserves a handoff draft until Send and restores its version receipt without replay', { timeout: 42000 }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'barecode-handoff-ui-'));
   try {
     const profile = path.join(dir, 'profile');
@@ -28,24 +28,35 @@ test('Electron opens a handoff as a persisted, unsubmitted draft', { timeout: 20
       toVersion: require('./package.json').version, workspace: dir, task: 'Continue Barecode development.' };
     fs.writeFileSync(file, JSON.stringify(spec), { mode: 0o600 });
     const nonce = '1234567890abcdef1234567890abcdef';
-    for (const args of [[`--barecode-handoff=${file}`, `--barecode-upgrade=${nonce}`], []]) {
+    let savedEvents;
+    for (const [mode, args] of [['import', [`--barecode-handoff=${file}`, `--barecode-upgrade=${nonce}`]],
+      ['draft', []], ['send', []], ['reimport', [`--barecode-handoff=${file}`]]]) {
       const { status, error, stdout, stderr } = spawnSync(require('electron'), ['.', ...args], {
-        cwd: __dirname, encoding: 'utf8', timeout: 8000,
-        env: { ...process.env, BARECODE_E2E: '1', BARECODE_E2E_PROFILE: profile, BARECODE_E2E_HANDOFF: JSON.stringify(spec) },
+        cwd: __dirname, encoding: 'utf8', timeout: 10000,
+        env: { ...process.env, BARECODE_E2E: '1', BARECODE_E2E_PROFILE: profile, BARECODE_E2E_HANDOFF: JSON.stringify(spec), BARECODE_E2E_HANDOFF_MODE: mode },
       });
       assert.ifError(error);
       assert.equal(status, 0, stdout + stderr);
       const history = JSON.parse(fs.readFileSync(path.join(profile, 'workbench.json'), 'utf8'));
-      if (args.length) {
+      if (mode === 'import') {
         const receipt = JSON.parse(fs.readFileSync(path.join(profile, `upgrade-${nonce}.json`), 'utf8'));
         assert.equal(receipt.version, spec.toVersion);
         assert.ok(Number.isInteger(receipt.pid));
       }
       assert.equal(history.selected, fs.realpathSync(dir));
       assert.equal(history.runs.length, 1);
-      assert.equal(history.runs[0].status, 'draft');
-      assert.deepEqual(history.runs[0].events, []);
-      assert.equal(history.runs[0].handoff.startedBy, undefined);
+      const [run] = history.runs;
+      assert.equal(run.id, spec.id);
+      if (mode === 'send' || mode === 'reimport') {
+        assert.equal(run.status, 'done');
+        assert.equal(run.handoff.startedBy, spec.toVersion);
+        if (mode === 'send') savedEvents = run.events;
+        else assert.deepEqual(run.events, savedEvents);
+      } else {
+        assert.equal(run.status, 'draft');
+        assert.deepEqual(run.events, []);
+        assert.equal(run.handoff.startedBy, undefined);
+      }
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
