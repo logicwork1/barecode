@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('barecode', Object.freeze({
   decide: (id, allow) => ipcRenderer.invoke('workbench:decide', id, allow),
   stop: () => ipcRenderer.invoke('workbench:stop'),
   setPermissions: (mode) => ipcRenderer.invoke('workbench:permissions', mode),
+  upgradeResult: () => ipcRenderer.invoke('workbench:upgrade-result'),
   appearance: () => ipcRenderer.invoke('workbench:appearance'),
   saveAppearance: (theme) => ipcRenderer.invoke('workbench:appearance-save', theme),
   preferences: () => ipcRenderer.invoke('workbench:preferences'),

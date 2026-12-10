@@ -86,3 +86,23 @@ test('invalid startup receipt stops the candidate before restoring and reopening
   assert.equal(fs.existsSync(backup), false);
   assert.ok(fs.existsSync(path.join(candidate, 'app.cjs')));
 });
+
+test('upgrade summaries expose only version, outcome and timestamp; corrupt files are ignored', t => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { readUpgradeResult, saveUpgradeResult } = require('./upgrade-result.cjs');
+  const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'barecode-upgrade-result-'));
+  t.after(() => fs.rmSync(profile, { recursive: true, force: true }));
+  assert.equal(readUpgradeResult(profile), null);
+  for (const outcome of ['ready', 'rollback']) {
+    assert.equal(saveUpgradeResult(profile, '0.6.6', '0.6.7', outcome), true);
+    const file = path.join(profile, 'upgrade-result.json');
+    const expected = JSON.parse(fs.readFileSync(file, 'utf8'));
+    fs.writeFileSync(file, JSON.stringify({ ...expected, transcript: 'not exposed' }));
+    assert.deepEqual(readUpgradeResult(profile), expected);
+    assert.equal(expected.outcome, outcome);
+  }
+  fs.writeFileSync(path.join(profile, 'upgrade-result.json'), '{');
+  assert.equal(readUpgradeResult(profile), null);
+});

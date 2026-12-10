@@ -63,6 +63,8 @@ npm run package:mac
 
 打开一个工作区，在 **Settings → Accounts** 登录有权限的 ChatGPT 账户，或在 **Providers & models** 配置 OpenAI API Key / Chat Completions 网关。在输入框旁的模型下拉菜单选模型，再运行任务。详见[桌面指南](desktop/README.md)。
 
+macOS 暂存升级后，可在「设置 → 通用」查看最近一次记录的升级或回滚结果。
+
 **桌面端升级保留连接。** 先退出旧版，再替换并正常启动新版，沿用同一份本地配置。ChatGPT 登录态、服务商、模型、网关地址和已加密保存的 API Key 不用重填。并排测试的新配置需要单独设置；登录失效或被撤销时需要重连。
 
 **命令行（macOS / Linux）**：安装后在环境里设置 `OPENAI_API_KEY`：

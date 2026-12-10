@@ -90,7 +90,12 @@ module.exports = async (win) => {
       assert.equal(await js(`document.getElementById('settings-title').textContent`), title);
       assert.ok(await js(`!document.querySelector('[data-page="${category}"]').hidden`));
     }
+    const profile = app.getPath('userData');
+    assert.equal(require('./upgrade-result.cjs').saveUpgradeResult(profile, '0.6.5', '0.6.6', 'rollback'), true);
+    await js(`document.getElementById('settings-close').click(); document.getElementById('settings').click();`);
     await js(`document.querySelector('[data-settings="general"]').click(); document.getElementById('theme-dark').click()`);
+    await expect(`document.getElementById('upgrade-result').textContent.includes('Restored v0.6.5 after v0.6.6 failed to start')`,
+      'Rollback summary not shown in General settings');
     assert.equal(await js(`getComputedStyle(document.documentElement).colorScheme`), 'dark');
     assert.equal(await js(`window.barecode.appearance()`), 'dark');
     await win.webContents.reload();

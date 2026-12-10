@@ -9,6 +9,7 @@ const { promisify } = require('node:util');
 const { ChatGPTAuth, vault } = require('./chatgpt-auth.cjs');
 const { WorkbenchStore, writePrivate } = require('./workbench-store.cjs');
 const { listModels } = require('./model-catalog.cjs');
+const { readUpgradeResult } = require('./upgrade-result.cjs');
 const runReview = require('./run-review.cjs');
 const { permissionStore } = require('./workspace-permissions.cjs');
 const { readHandoff } = require('./handoff.cjs');
@@ -301,6 +302,7 @@ function installChannels() {
   const connections = connectionStore(app.getPath('userData'), safeStorage);
   register('preferences', () => connections.preferences());
   register('preferences-save', (value) => connections.save(value));
+  register('upgrade-result', () => readUpgradeResult(app.getPath('userData')));
   register('appearance', appearance);
   register('appearance-save', (theme) => {
     if (theme !== 'dark' && theme !== 'light') return false;

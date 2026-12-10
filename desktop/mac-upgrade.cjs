@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
+const { saveUpgradeResult } = require('./upgrade-result.cjs');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const destination = '/Applications/Barecode.app';
 const executable = (app, name = 'Barecode') => path.join(app, 'Contents', 'MacOS', name);
@@ -76,7 +77,8 @@ async function upgrade(stage, version, nonce) {
   if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[a-f0-9]{32}$/.test(nonce)) throw new Error('Invalid upgrade metadata.');
   const candidate = path.join(stage, 'Barecode.app');
   const backup = path.join(stage, 'previous');
-  const receipt = path.join(os.homedir(), 'Library', 'Application Support', 'Barecode', `upgrade-${nonce}.json`);
+  const profile = path.join(os.homedir(), 'Library', 'Application Support', 'Barecode');
+  const receipt = path.join(profile, `upgrade-${nonce}.json`);
   const handoff = path.join(stage, 'handoff.json');
   const verify = () => {
     for (const app of [destination, candidate]) {
@@ -130,10 +132,12 @@ async function upgrade(stage, version, nonce) {
     await replaceInstalledApp({ destination, candidate, backup, receipt, version,
       launch: () => spawn(executable(destination), args, { cwd: '/', env: stockEnv(), detached: true, stdio: 'ignore' }),
       reopen: () => {
+        if (!saveUpgradeResult(profile, installed, version, 'rollback')) console.warn('Could not save rollback summary.');
         execFileSync('/usr/bin/open', [destination], { env: stockEnv() });
         console.log(`Rollback: restored Barecode v${installed} and requested it to reopen.`);
       },
     });
+    if (!saveUpgradeResult(profile, installed, version, 'ready')) console.warn('Could not save upgrade summary.');
     fs.rmSync(backup, { recursive: true, force: true });
     console.log(`Barecode v${version} is ready.`);
   } finally {

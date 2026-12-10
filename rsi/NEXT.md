@@ -4,10 +4,10 @@ Keep this file short. Commit only information safe to share with anyone who can 
 
 ## Last round / 上一轮
 
-- Baseline: published `v0.6.5` (`12997f3`). The `0.6.6` candidate extends the desktop handoff E2E through draft import, reopen, explicit Run, and reimport of the completed conversation.
-- Evidence: `bash rsi/verify.sh` and `npm --prefix desktop test` on macOS; the loopback fixture checks a single provider request and that the saved events and `startedBy` are unchanged after reimport. Hosted CI is the release gate.
+- Base: `v0.6.6` (`3e316c7`). The successor shows the last recorded staged upgrade or rollback in Settings → General. The summary contains only versions, outcome, and timestamp.
+- Evidence: local Rust and Electron suites, including a renderer check and malformed summary coverage. Hosted CI gates the release.
 
 ## Next round / 下一轮
 
-- Goal: make upgrade results easy to find without opening the installer log.
-- Acceptance: show the most recent success or rollback in Settings using version, timestamp, and outcome only. Verify that a missing or malformed summary does not block app startup or expose credentials or transcripts.
+- Goal: show upgrade waiting state before restart without relying on the external installer log.
+- Acceptance: distinguish queued and completed states while a fixture task is active; do not report completion before a valid receipt. Verify with a temporary profile and no installed-app changes.

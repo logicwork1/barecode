@@ -647,6 +647,12 @@ function settings(page = 'providers') {
     $('settings-dialog').showModal();
   }
   pageSettings(page);
+  window.barecode.upgradeResult().then(result => {
+    const when = result && new Date(result.at).toLocaleString();
+    $('upgrade-result').textContent = !result ? 'No recent upgrade result.' : result.outcome === 'ready'
+      ? `Updated from v${result.from} to v${result.to} · ${when}`
+      : `Restored v${result.from} after v${result.to} failed to start · ${when}`;
+  }).catch(() => {});
   refreshAccount().catch(() => {});
 }
 async function operateAccount(connect) {

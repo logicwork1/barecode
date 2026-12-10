@@ -39,7 +39,7 @@ function prepare(app) {
   const engine = path.join(contents, 'MacOS', 'barecode-engine');
   fs.copyFileSync(path.join(__dirname, '..', 'target', 'release', 'barecode'), engine);
   fs.chmodSync(engine, 0o755);
-  for (const file of ['index.html', 'style.css', 'renderer.js', 'main.cjs', 'preload.cjs', 'chatgpt-auth.cjs', 'workbench-store.cjs', 'model-catalog.cjs', 'run-review.cjs', 'handoff.cjs', 'connections.cjs', 'workspace-permissions.cjs', 'markdown.js']) {
+  for (const file of ['index.html', 'style.css', 'renderer.js', 'main.cjs', 'preload.cjs', 'chatgpt-auth.cjs', 'workbench-store.cjs', 'model-catalog.cjs', 'run-review.cjs', 'handoff.cjs', 'connections.cjs', 'workspace-permissions.cjs', 'markdown.js', 'upgrade-result.cjs']) {
     fs.copyFileSync(path.join(__dirname, file), path.join(ui, file));
   }
   const from = path.join(contents, 'MacOS', path.basename(electron));
@@ -73,6 +73,9 @@ try {
     if (handoff) fs.writeFileSync(path.join(stage, 'handoff.json'), JSON.stringify(handoff), { mode: 0o600, flag: 'wx' });
     const helper = path.join(stage, 'upgrade.cjs');
     fs.copyFileSync(path.join(__dirname, 'mac-upgrade.cjs'), helper, fs.constants.COPYFILE_EXCL);
+    for (const file of ['upgrade-result.cjs', 'workbench-store.cjs']) {
+      fs.copyFileSync(path.join(__dirname, file), path.join(stage, file), fs.constants.COPYFILE_EXCL);
+    }
     const logPath = path.join(stage, 'upgrade.log');
     const fd = fs.openSync(logPath, 'wx', 0o600);
     try {

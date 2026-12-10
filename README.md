@@ -63,6 +63,8 @@ npm run package:mac
 
 Open a workspace. Under **Settings → Accounts**, connect an eligible ChatGPT account, or configure an OpenAI API key or a Chat Completions gateway under **Providers & models**. Pick a model from the composer’s dropdown, then run a task. See the [desktop guide](desktop/README.md) for packaging, credentials and permissions.
 
+For staged macOS upgrades, Settings → General shows the last recorded upgrade or rollback.
+
 **Desktop upgrades keep your connection.** Quit Barecode before replacing the app, then launch normally with the same local profile. Your ChatGPT sign-in, provider, model, gateway endpoint, and securely saved API keys do not need to be entered again. A separate profile needs its own configuration; an expired or revoked sign-in may need reconnecting.
 
 **CLI (macOS/Linux).** Install from source, then set `OPENAI_API_KEY` in your environment:
